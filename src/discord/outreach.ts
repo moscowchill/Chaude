@@ -1099,10 +1099,11 @@ export class OutreachService {
     this.rollDay()
     const automatic = this.state.automatic
     let now = this.now()
-    // The newest automatic question to anyone sets the server-wide gap. It is read from the
-    // saved times, so a question asked before a restart or an update still counts.
+    // The newest automatic question in a channel sets the server-wide gap. It is read from the
+    // saved times, so a question asked before a restart or an update still counts. The gap is
+    // counted in UTC days, so the day's random time still decides when the next one goes out.
     const lastAutomatic = Math.max(0, ...Object.values(this.state.lastAsked))
-    if (now - lastAutomatic < this.config.gapDays * DAY_MS) return
+    if (Math.floor(now / DAY_MS) - Math.floor(lastAutomatic / DAY_MS) < this.config.gapDays) return
     if (
       automatic.nextAt === null ||
       now < automatic.nextAt ||
@@ -1181,14 +1182,25 @@ export class OutreachService {
       now = this.now()
       // Counted before the post, so a crash right after it can't lead to a second question today
       automatic.sent++
+      const askedBefore = this.state.lastAsked[member.id]
       this.state.lastAsked[member.id] = now
       this.save()
-      const ids = await this.discord.sendToChannel(
-        channel.id,
-        `<@${member.id}> ${text}`,
-        member.id,
-        nonceFor(channel.id, member.id, now, text)
-      )
+      let ids: string[]
+      try {
+        ids = await this.discord.sendToChannel(
+          channel.id,
+          `<@${member.id}> ${text}`,
+          member.id,
+          nonceFor(channel.id, member.id, now, text)
+        )
+      } catch (error) {
+        // A question that never went out starts neither the member's cooldown nor the
+        // server-wide gap; `sent` stays counted, so today still gets no second attempt
+        if (askedBefore === undefined) delete this.state.lastAsked[member.id]
+        else this.state.lastAsked[member.id] = askedBefore
+        this.save()
+        throw error
+      }
       this.recordPosts(ids, member.id, channel.id, now)
       automatic.nextAt =
         automatic.sent < this.config.dailyLimit ? this.later(now, 2 * HOUR_MS) : null

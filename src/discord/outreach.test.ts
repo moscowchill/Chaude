@@ -153,6 +153,7 @@ const savedState = () =>
   JSON.parse(readFileSync(join(dir, 'member-outreach.json'), 'utf8')) as {
     threads: Record<string, { status: string; followUp?: string }>
     optedOut: Record<string, number>
+    lastAsked: Record<string, number>
   }
 
 describe('member outreach config', () => {
@@ -1010,16 +1011,43 @@ describe('automatic questions', () => {
       now = T0 + day * DAY
       await outreach.tick()
     }
-    now = T0 + 7 * DAY - 10 * 60 * 1000
+    now = T0 + 6 * DAY + 6 * HOUR
     await outreach.tick()
     expect(complete).toHaveBeenCalledTimes(1)
     expect(publicMessages).toHaveBeenCalledTimes(scans)
     expect(posts).toHaveLength(1)
 
-    now = T0 + 7 * DAY
+    // The gap counts UTC days: on day seven the question can go out earlier in the day than
+    // last week's did, so the time of day doesn't creep later week after week
+    now = T0 + 7 * DAY - 50 * 60 * 1000
     await outreach.tick()
     expect(posts).toHaveLength(2)
     expect(new Set(posts.map((post) => post.mentionUserId))).toEqual(new Set([memberId, otherId]))
+  })
+
+  it('start no weekly gap and no cooldown when the post fails', async () => {
+    let now = T0
+    let down = true
+    const { discord, posts } = fakeDiscord({ publicMessages: async () => talk(memberId, 6, now - HOUR) })
+    const working = discord.sendToChannel
+    discord.sendToChannel = async (...args) => {
+      if (down) throw new Error('network down')
+      return working(...args)
+    }
+    const complete = vi.fn<OutreachComplete>().mockResolvedValue({
+      text: JSON.stringify({ ask: true, channel: 'dev', topic: 'the indexer', message: 'How is the indexer going?' }),
+      stopReason: 'end_turn',
+    })
+    const outreach = service({ discord, complete, now: () => now })
+    await outreach.tick()
+    expect(posts).toEqual([])
+    expect(savedState().lastAsked).toEqual({})
+
+    down = false
+    now = T0 + DAY
+    await outreach.tick()
+    expect(posts.map((post) => post.mentionUserId)).toEqual([memberId])
+    expect(savedState().lastAsked).toEqual({ [memberId]: T0 + DAY })
   })
 
   it('ask daily again when the gap is set to 0', async () => {
@@ -1137,12 +1165,13 @@ describe('outreach state', () => {
     })
     const outreach = service({ discord, complete, now: () => now })
     await outreach.tick()
-    now = T0 + 6 * DAY
+    now = T0 + 5 * DAY
     await outreach.tick()
     expect(complete).not.toHaveBeenCalled()
     expect(posts).toEqual([])
 
-    now = T0 + 7 * DAY
+    // The saved question went out the day before T0, so the same weekday comes six days after T0
+    now = T0 + 6 * DAY
     await outreach.tick()
     expect(posts.map((post) => post.mentionUserId)).toEqual([memberId])
     expect(savedState().optedOut).toEqual({})
