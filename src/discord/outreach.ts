@@ -64,6 +64,8 @@ export interface OutreachConfig {
   dailyLimit: number
   /** Days before an automatic question can go to the same member again */
   cooldownDays: number
+  /** Days between automatic questions across the whole server; 0 leaves only the daily limit */
+  gapDays: number
   statePath: string
 }
 
@@ -100,6 +102,8 @@ export function loadOutreachConfig(
     replyModel: env.OUTREACH_REPLY_MODEL?.trim() || 'claude-haiku-5-5',
     dailyLimit: boundedInteger(env.OUTREACH_DAILY_LIMIT, 'OUTREACH_DAILY_LIMIT', 1, 0, 5),
     cooldownDays: boundedInteger(env.OUTREACH_COOLDOWN_DAYS, 'OUTREACH_COOLDOWN_DAYS', 30, 1, 365),
+    // At most 90 days: `lastAsked`, which the gap is read from, is kept at least that long
+    gapDays: boundedInteger(env.OUTREACH_GAP_DAYS, 'OUTREACH_GAP_DAYS', 7, 0, 90),
     statePath: join(cachePath, 'member-outreach.json'),
   }
 }
@@ -219,7 +223,10 @@ interface OutreachState {
   optedOut: Record<string, number>
   dmsClosed: Record<string, number>
   autoReplies: Record<string, number>
-  /** When each member last got an automatic question in a channel (for the cooldown) */
+  /**
+   * When each member last got an automatic question in a channel, for the member's cooldown
+   * and the server-wide gap. The owner's own requests are not recorded here.
+   */
   lastAsked: Record<string, number>
   /** Questions posted in channels, by message ID, so a "stop" reply to one opts out */
   posts: Record<string, ChannelPost>
@@ -1092,6 +1099,10 @@ export class OutreachService {
     this.rollDay()
     const automatic = this.state.automatic
     let now = this.now()
+    // The newest automatic question to anyone sets the server-wide gap. It is read from the
+    // saved times, so a question asked before a restart or an update still counts.
+    const lastAutomatic = Math.max(0, ...Object.values(this.state.lastAsked))
+    if (now - lastAutomatic < this.config.gapDays * DAY_MS) return
     if (
       automatic.nextAt === null ||
       now < automatic.nextAt ||

@@ -164,12 +164,15 @@ describe('member outreach config', () => {
     ).toThrow()
     expect(() => config({ OUTREACH_DAILY_LIMIT: '9' })).toThrow()
     expect(() => config({ OUTREACH_COOLDOWN_DAYS: '1.5' })).toThrow()
+    expect(() => config({ OUTREACH_GAP_DAYS: '91' })).toThrow()
     expect(config({ OUTREACH_DAILY_LIMIT: '0' }).dailyLimit).toBe(0)
+    expect(config({ OUTREACH_GAP_DAYS: '0' }).gapDays).toBe(0)
     expect(config()).toMatchObject({
       questionModel: 'claude-sonnet-5-5',
       replyModel: 'claude-haiku-5-5',
       dailyLimit: 1,
       cooldownDays: 30,
+      gapDays: 7,
     })
   })
 })
@@ -979,13 +982,89 @@ describe('automatic questions', () => {
       text: JSON.stringify({ ask: true, topic: 'the indexer', message: 'How is the indexer going?' }),
       stopReason: 'end_turn',
     })
-    const outreach = service({ discord, complete, now: () => now })
+    // Without the server-wide gap, so only the member's own cooldown can hold the second one back
+    const outreach = service({ discord, complete, now: () => now, env: { OUTREACH_GAP_DAYS: '0' } })
     await outreach.tick()
     now = T0 + DAY
     await outreach.tick()
 
     expect(complete).toHaveBeenCalledTimes(1)
     expect(posts).toHaveLength(1)
+  })
+
+  it('ask one member a week across the server by default', async () => {
+    let now = T0
+    const publicMessages = vi.fn(async () => [...talk(memberId, 6, now - HOUR), ...talk(otherId, 6, now - HOUR)])
+    const { discord, posts } = fakeDiscord({ publicMessages })
+    const complete = vi.fn<OutreachComplete>().mockResolvedValue({
+      text: JSON.stringify({ ask: true, channel: 'dev', topic: 'the indexer', message: 'How is the indexer going?' }),
+      stopReason: 'end_turn',
+    })
+    const outreach = service({ discord, complete, now: () => now })
+    await outreach.tick()
+    expect(posts).toHaveLength(1)
+    const scans = publicMessages.mock.calls.length
+
+    // Another member qualifies every day, and the week still passes without a draft or a scan
+    for (let day = 1; day < 7; day++) {
+      now = T0 + day * DAY
+      await outreach.tick()
+    }
+    now = T0 + 7 * DAY - 10 * 60 * 1000
+    await outreach.tick()
+    expect(complete).toHaveBeenCalledTimes(1)
+    expect(publicMessages).toHaveBeenCalledTimes(scans)
+    expect(posts).toHaveLength(1)
+
+    now = T0 + 7 * DAY
+    await outreach.tick()
+    expect(posts).toHaveLength(2)
+    expect(new Set(posts.map((post) => post.mentionUserId))).toEqual(new Set([memberId, otherId]))
+  })
+
+  it('ask daily again when the gap is set to 0', async () => {
+    let now = T0
+    const { discord, posts } = fakeDiscord({
+      publicMessages: async () => [...talk(memberId, 6, now - HOUR), ...talk(otherId, 6, now - HOUR)],
+    })
+    const complete = vi.fn<OutreachComplete>().mockResolvedValue({
+      text: JSON.stringify({ ask: true, channel: 'dev', topic: 'the indexer', message: 'How is the indexer going?' }),
+      stopReason: 'end_turn',
+    })
+    const outreach = service({ discord, complete, now: () => now, env: { OUTREACH_GAP_DAYS: '0' } })
+    await outreach.tick()
+    now = T0 + DAY
+    await outreach.tick()
+    expect(posts).toHaveLength(2)
+  })
+
+  it('leave the owner free to ask in a channel during the gap, without moving it', async () => {
+    vi.useFakeTimers()
+    let now = T0
+    const { discord, posts } = fakeDiscord({
+      publicMessages: async () => [...talk(memberId, 6, now - HOUR), ...talk(otherId, 6, now - HOUR)],
+    })
+    const automatic = { ask: true, channel: 'dev', topic: 'the indexer', message: 'How is the indexer going?' }
+    const complete = fakeModel(
+      automatic,
+      command('builder', 'how their day is going', 'general'),
+      { message: 'How is your day going?' },
+      automatic
+    )
+    const outreach = service({ discord, complete, now: () => now })
+    await outreach.tick()
+    expect(posts).toHaveLength(1)
+
+    now = T0 + 6 * DAY
+    await deliver(outreach, dm('ask builder how their day is going in #general', ownerId))
+    expect(posts.at(-1)).toMatchObject({ channelId, mentionUserId: memberId })
+    expect(posts).toHaveLength(2)
+
+    // The owner's question six days in leaves the next automatic one due on day seven
+    now = T0 + 7 * DAY
+    await outreach.tick()
+    expect(posts).toHaveLength(3)
+    expect(posts.at(-1)).toMatchObject({ channelId: devChannelId })
   })
 
   it('stay off at a daily limit of 0 and outside the sending window', async () => {
@@ -1032,6 +1111,41 @@ describe('outreach state', () => {
       },
     ])
     expect(complete).not.toHaveBeenCalled()
+  })
+
+  it('counts a question asked before a restart toward the weekly gap', async () => {
+    // The shape of a live state file written by the version before the gap existed
+    writeFileSync(
+      join(dir, 'member-outreach.json'),
+      JSON.stringify({
+        day: '2026-10-07',
+        requests: 0,
+        automatic: { sent: 1, drafts: 1, nextAt: null },
+        threads: {},
+        optedOut: {},
+        dmsClosed: {},
+        autoReplies: {},
+        lastAsked: { [otherId]: T0 - 20 * HOUR },
+        posts: { '92000000000000009': { userId: otherId, channelId: devChannelId, at: T0 - 20 * HOUR } },
+      })
+    )
+    let now = T0
+    const { discord, posts } = fakeDiscord({ publicMessages: async () => talk(memberId, 6, now - HOUR) })
+    const complete = vi.fn<OutreachComplete>().mockResolvedValue({
+      text: JSON.stringify({ ask: true, channel: 'dev', topic: 'the indexer', message: 'How is the indexer going?' }),
+      stopReason: 'end_turn',
+    })
+    const outreach = service({ discord, complete, now: () => now })
+    await outreach.tick()
+    now = T0 + 6 * DAY
+    await outreach.tick()
+    expect(complete).not.toHaveBeenCalled()
+    expect(posts).toEqual([])
+
+    now = T0 + 7 * DAY
+    await outreach.tick()
+    expect(posts.map((post) => post.mentionUserId)).toEqual([memberId])
+    expect(savedState().optedOut).toEqual({})
   })
 
   it('loads a state file from before automatic questions moved to channels', async () => {
