@@ -23,7 +23,7 @@ import { Activation, Completion, MessageContext } from '../activation/index.js'
 import { logger } from '../utils/logger.js'
 import sharp from 'sharp'
 
-// Anthropic's per-image base64 limit is 5MB
+// Per-image base64 cap of 5MB, a conservative provider limit
 const MAX_IMAGE_BASE64_BYTES = 5 * 1024 * 1024
 import { 
   ContextBuildInfo, 
@@ -812,7 +812,7 @@ export class ContextBuilder {
     }
     
     // Track image count and total base64 payload size to stay under API limits
-    // Anthropic has ~10MB total request limit, we allow up to 8MB for images
+    // Keep total image payload to 8MB so a request stays well under provider size limits
     // TODO: Add deterministic image resampling for oversized images.
     //       CACHE IMPLICATION: Resampling MUST be deterministic (same input → same output)
     //       otherwise cached prefix will change on each call, invalidating the cache.
@@ -964,7 +964,7 @@ export class ContextBuilder {
             const cached = imageMap.get(attachment.url)
             
             if (cached) {
-              // Check if image needs resampling (exceeds Anthropic's 5MB per-image limit)
+              // Check if image needs resampling (exceeds the 5MB per-image cap)
               let imageData = cached.data
               let mediaType = cached.mediaType
               const originalBase64Size = imageData.length * 4 / 3  // Approximate base64 size
@@ -996,7 +996,7 @@ export class ContextBuilder {
                 source: {
                   type: 'base64',
                   data: base64Data,
-                  media_type: mediaType,  // Anthropic API uses snake_case
+                  media_type: mediaType,  // snake_case, as in provider requests
                 },
                 tokenEstimate,  // For accurate context size calculation
               } as ImageContent & { tokenEstimate: number })
@@ -1053,7 +1053,7 @@ export class ContextBuilder {
       // Normalize mentions and replies to this bot to use config.name
       // Discord mentions: <@username>, replies: <reply:@username>
       if (botDiscordUsername && botDiscordUsername !== config.name) {
-        // Escape special regex characters in the username (e.g., dots in "Opus 4.5")
+        // Escape special regex characters in the username (e.g., dots in "Bot 4.5")
         const escapedUsername = botDiscordUsername.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
         const mentionPattern = new RegExp(`<@${escapedUsername}>`, 'g')
         const replyPattern = new RegExp(`<reply:@${escapedUsername}>`, 'g')
@@ -1781,7 +1781,6 @@ export class ContextBuilder {
       frequency_penalty: config.frequency_penalty,
       prompt_caching: config.prompt_caching,
       participant_stop_sequences: config.participant_stop_sequences,
-      thinking: config.thinking,
       effort: config.effort,
     }
   }

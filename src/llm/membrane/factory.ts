@@ -3,14 +3,13 @@
  * 
  * Factory function for creating a Membrane instance configured for chapterx.
  * Handles:
- * - Provider adapter creation (Anthropic, OpenRouter, OpenAI, OpenAI-Compatible)
+ * - Provider adapter creation (OpenRouter, OpenAI, OpenAI-Compatible)
  * - Model routing (based on model name patterns)
  * - Tracing hook integration
  */
 
 import { 
   Membrane, 
-  AnthropicAdapter, 
   OpenRouterAdapter,
   OpenAIAdapter,
   OpenAICompatibleAdapter,
@@ -43,12 +42,6 @@ export interface OpenAICompatibleConfig {
 }
 
 export interface MembraneFactoryConfig {
-  /**
-   * Anthropic API key
-   * If not provided, falls back to ANTHROPIC_API_KEY env var
-   */
-  anthropicApiKey?: string;
-  
   /**
    * OpenRouter API key
    * If not provided, falls back to OPENROUTER_API_KEY env var
@@ -132,11 +125,10 @@ let openaiCompatibleRoutes: OpenAICompatibleRouting[] = [];
  * Determine which adapter supports a given model
  * 
  * Routing rules:
- * - claude-* → Anthropic (direct API is preferred for Claude)
  * - gpt-*, o1*, o3*, o4* → OpenAI (direct API, includes bare o1/o3/o4)
- * - provider/model → OpenRouter (any model with provider prefix, e.g. anthropic/claude-3-opus)
+ * - provider/model → OpenRouter (any model with provider prefix, e.g. openai/gpt-5.4-mini)
  * - local:* or openai-compatible:* → Check pattern matches against registered OpenAI-compatible providers
- * - Everything else → Anthropic as fallback, then OpenRouter, then OpenAI
+ * - Everything else → OpenRouter as fallback, then OpenAI
  */
 function getAdapterForModel(modelName: string, adapters: Map<string, ProviderAdapter>): ProviderAdapter | undefined {
   // Local/OpenAI-compatible models: check patterns to find the right adapter
@@ -172,14 +164,9 @@ function getAdapterForModel(modelName: string, adapters: Map<string, ProviderAda
     return undefined;
   }
   
-  // OpenRouter models have a provider prefix (e.g., "anthropic/claude-3-opus")
+  // OpenRouter models have a provider prefix (e.g., "openai/gpt-5.4-mini")
   if (modelName.includes('/')) {
     return adapters.get('openrouter');
-  }
-  
-  // Direct Claude models go to Anthropic
-  if (modelName.startsWith('claude-')) {
-    return adapters.get('anthropic');
   }
   
   // OpenAI models go to OpenAI
@@ -193,8 +180,7 @@ function getAdapterForModel(modelName: string, adapters: Map<string, ProviderAda
     return adapters.get('openai');
   }
   
-  // Fallback chain: Anthropic → OpenRouter → OpenAI → any OpenAI-compatible
-  if (adapters.has('anthropic')) return adapters.get('anthropic');
+  // Fallback chain: OpenRouter → OpenAI → any OpenAI-compatible
   if (adapters.has('openrouter')) return adapters.get('openrouter');
   if (adapters.has('openai')) return adapters.get('openai');
   
@@ -224,8 +210,9 @@ class RoutingAdapter implements ProviderAdapter {
   constructor(adapters: Map<string, ProviderAdapter>) {
     this.adapters = adapters;
     
-    // Pick a default (prefer Anthropic)
-    const defaultAdapter = adapters.get('anthropic') ?? adapters.get('openrouter');
+    // Pick a default: OpenRouter, then OpenAI, then the first registered adapter
+    const defaultAdapter =
+      adapters.get('openrouter') ?? adapters.get('openai') ?? adapters.values().next().value;
     if (!defaultAdapter) {
       throw new Error('No adapters available for RoutingAdapter');
     }
@@ -287,15 +274,14 @@ class RoutingAdapter implements ProviderAdapter {
  * @example
  * ```typescript
  * const membrane = createMembrane({
- *   anthropicApiKey: process.env.ANTHROPIC_API_KEY,
- *   openrouterApiKey: process.env.OPENROUTER_API_KEY,
- *   assistantName: 'Claude',
+ *   openaiApiKey: process.env.OPENAI_API_KEY,
+ *   assistantName: 'GigaChat',
  * });
  * 
  * // Make a completion
  * const response = await membrane.complete({
  *   messages: [...],
- *   config: { model: 'claude-3-5-sonnet-20241022', maxTokens: 4096 },
+ *   config: { model: 'gpt-5.4-mini', maxTokens: 4096 },
  * });
  * ```
  * 
@@ -326,22 +312,6 @@ export function createMembrane(config: MembraneFactoryConfig): Membrane {
   
   // Reset routing patterns
   openaiCompatibleRoutes = [];
-  
-  // Create Anthropic adapter if API key is available
-  const anthropicKey = config.anthropicApiKey ?? process.env.ANTHROPIC_API_KEY;
-  if (anthropicKey) {
-    try {
-      const anthropicAdapter = new AnthropicAdapter({
-        apiKey: anthropicKey,
-      });
-      adapters.set('anthropic', anthropicAdapter);
-      logger.info('Membrane: Anthropic adapter initialized');
-    } catch (error) {
-      logger.error({ error }, 'Failed to create Anthropic adapter');
-    }
-  } else {
-    logger.debug('Membrane: No Anthropic API key provided, adapter not created');
-  }
   
   // Create OpenRouter adapter if API key is available
   const openrouterKey = config.openrouterApiKey ?? process.env.OPENROUTER_API_KEY;
@@ -433,7 +403,7 @@ export function createMembrane(config: MembraneFactoryConfig): Membrane {
   if (adapters.size === 0) {
     throw new Error(
       'Membrane: No provider adapters could be created. ' +
-      'Please provide at least one of: anthropicApiKey, openrouterApiKey, openaiApiKey, openaiCompatible, openaiCompatibleProviders'
+      'Please provide at least one of: openrouterApiKey, openaiApiKey, openaiCompatible, openaiCompatibleProviders'
     );
   }
   
@@ -472,7 +442,6 @@ export { RoutingAdapter };
  * This extracts API keys from the vendor config structure used by chapterx.
  * 
  * Supported vendor config keys:
- * - anthropic_api_key → Anthropic adapter
  * - openrouter_api_key → OpenRouter adapter  
  * - openai_api_key + openai_base_url → OpenAI adapter
  * - openai_compatible_api_key + openai_compatible_base_url → OpenAI-compatible adapter
@@ -483,7 +452,6 @@ export function createMembraneFromVendorConfigs(
   assistantName: string
 ): Membrane {
   // Extract API keys from vendor configs
-  let anthropicApiKey: string | undefined;
   let openrouterApiKey: string | undefined;
   let openaiApiKey: string | undefined;
   let openaiBaseUrl: string | undefined;
@@ -491,10 +459,6 @@ export function createMembraneFromVendorConfigs(
   
   for (const [vendorName, vendorConfig] of Object.entries(vendorConfigs)) {
     const config = vendorConfig.config;
-    
-    if (config?.anthropic_api_key && !anthropicApiKey) {
-      anthropicApiKey = config.anthropic_api_key;
-    }
     
     if (config?.openrouter_api_key && !openrouterApiKey) {
       openrouterApiKey = config.openrouter_api_key;
@@ -523,7 +487,6 @@ export function createMembraneFromVendorConfigs(
   }
   
   return createMembrane({
-    anthropicApiKey,
     openrouterApiKey,
     openaiApiKey,
     openaiBaseUrl,

@@ -360,23 +360,10 @@ export function fromMembraneContentBlock(block: MembraneContentBlock): ContentBl
  * selection (based on adapter.name) doesn't work correctly. We need to explicitly
  * set the tool mode based on which provider will handle the model.
  * 
- * Rules:
- * - Models with provider prefix (e.g., "anthropic/claude-3-opus") → native (OpenRouter)
- * - Direct claude-* models → xml (Anthropic prefill mode)
- * - Other models → native (likely going through OpenRouter)
+ * Every adapter the factory creates (OpenAI, OpenRouter, OpenAI-compatible) takes
+ * native tool calls, so the mode is native for every model.
  */
-export function resolveToolModeForModel(modelName: string): ToolMode {
-  // OpenRouter models have a provider prefix
-  if (modelName.includes('/')) {
-    return 'native';
-  }
-  
-  // Direct Claude models use XML tools for prefill compatibility
-  if (modelName.startsWith('claude-')) {
-    return 'xml';
-  }
-  
-  // Default to native for unknown models (safer for non-Claude models)
+export function resolveToolModeForModel(_modelName: string): ToolMode {
   return 'native';
 }
 

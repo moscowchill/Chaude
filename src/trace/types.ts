@@ -142,7 +142,7 @@ export interface ContextBuildInfo {
   truncateReason?: string
   messagesRolledOff?: number
   
-  /** Cache marker for Anthropic prompt caching */
+  /** Cache marker for prompt caching (stable prefix boundary) */
   cacheMarker?: string
   previousCacheMarker?: string
   

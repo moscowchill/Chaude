@@ -7,7 +7,7 @@ import { ActivationCooldown } from './cooldown.js'
 
 describe('durable memory writes', () => {
   it('writes complete snapshots, preserves one prior version and uses private file permissions', async () => {
-    const dir = await mkdtemp(join(tmpdir(), 'chaude-atomic-'))
+    const dir = await mkdtemp(join(tmpdir(), 'gigachat-atomic-'))
     try {
       const file = join(dir, 'notes.json')
       await Promise.all(Array.from({ length: 8 }, (_, value) => atomicJson(file, { value }, true)))

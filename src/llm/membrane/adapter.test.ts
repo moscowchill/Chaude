@@ -56,7 +56,7 @@ describe('Message Conversion', () => {
     it('should move timestamp and messageId to metadata', () => {
       const timestamp = new Date('2026-01-15T10:00:00Z');
       const input: ParticipantMessage = {
-        participant: 'Claude',
+        participant: 'GigaChat',
         content: [{ type: 'text', text: 'Response' }],
         timestamp,
         messageId: 'discord-123',
@@ -244,16 +244,16 @@ describe('Request Conversion', () => {
     const input: LLMRequest = {
       messages: [
         { participant: 'User', content: [{ type: 'text', text: 'Hello' }] },
-        { participant: 'Claude', content: [{ type: 'text', text: 'Hi!' }] },
+        { participant: 'GigaChat', content: [{ type: 'text', text: 'Hi!' }] },
       ],
       system_prompt: 'You are helpful.',
       config: {
-        model: 'claude-3-opus-20240229',
+        model: 'gpt-5.4-mini',
         temperature: 0.7,
         max_tokens: 4096,
         top_p: 0.9,
         mode: 'prefill',
-        botName: 'Claude',
+        botName: 'GigaChat',
         presence_penalty: 0.1,
         frequency_penalty: 0.2,
       },
@@ -264,7 +264,7 @@ describe('Request Conversion', () => {
     
     expect(result.messages).toHaveLength(2);
     expect(result.system).toBe('You are helpful.');
-    expect(result.config.model).toBe('claude-3-opus-20240229');
+    expect(result.config.model).toBe('gpt-5.4-mini');
     expect(result.config.maxTokens).toBe(4096);
     expect(result.config.temperature).toBe(0.7);
     expect(result.config.topP).toBe(0.9);
@@ -277,12 +277,12 @@ describe('Request Conversion', () => {
     const input: LLMRequest = {
       messages: [{ participant: 'User', content: [{ type: 'text', text: 'Think' }] }],
       config: {
-        model: 'claude-3-opus-20240229',
+        model: 'gpt-5.4-mini',
         temperature: 1.0,
         max_tokens: 8192,
         top_p: 1.0,
         mode: 'prefill',
-        botName: 'Claude',
+        botName: 'GigaChat',
         prefill_thinking: true,
       },
     };
@@ -292,34 +292,16 @@ describe('Request Conversion', () => {
     expect(result.config.thinking?.enabled).toBe(true);
   });
   
-  it('should set toolMode to xml for direct Claude models', () => {
-    const input: LLMRequest = {
-      messages: [{ participant: 'User', content: [{ type: 'text', text: 'Test' }] }],
-      config: {
-        model: 'claude-3-5-sonnet-20241022',
-        temperature: 1.0,
-        max_tokens: 4096,
-        top_p: 1.0,
-        mode: 'prefill',
-        botName: 'Claude',
-      },
-    };
-    
-    const result = toMembraneRequest(input);
-    
-    expect(result.toolMode).toBe('xml');
-  });
-  
   it('should set toolMode to native for OpenRouter models', () => {
     const input: LLMRequest = {
       messages: [{ participant: 'User', content: [{ type: 'text', text: 'Test' }] }],
       config: {
-        model: 'anthropic/claude-3-opus',
+        model: 'openai/gpt-5.4-mini',
         temperature: 1.0,
         max_tokens: 4096,
         top_p: 1.0,
         mode: 'prefill',
-        botName: 'Claude',
+        botName: 'GigaChat',
       },
     };
     
@@ -328,7 +310,7 @@ describe('Request Conversion', () => {
     expect(result.toolMode).toBe('native');
   });
   
-  it('should set toolMode to native for non-Claude OpenRouter models', () => {
+  it('should set toolMode to native for other OpenRouter models', () => {
     const input: LLMRequest = {
       messages: [{ participant: 'User', content: [{ type: 'text', text: 'Test' }] }],
       config: {
@@ -337,7 +319,7 @@ describe('Request Conversion', () => {
         max_tokens: 4096,
         top_p: 1.0,
         mode: 'prefill',
-        botName: 'Claude',
+        botName: 'GigaChat',
       },
     };
     
@@ -352,14 +334,8 @@ describe('Request Conversion', () => {
 // ============================================================================
 
 describe('resolveToolModeForModel', () => {
-  it('should return xml for direct Claude models', () => {
-    expect(resolveToolModeForModel('claude-3-5-sonnet-20241022')).toBe('xml');
-    expect(resolveToolModeForModel('claude-3-opus-20240229')).toBe('xml');
-    expect(resolveToolModeForModel('claude-3-5-haiku-20241022')).toBe('xml');
-  });
-  
   it('should return native for OpenRouter prefixed models', () => {
-    expect(resolveToolModeForModel('anthropic/claude-3-opus')).toBe('native');
+    expect(resolveToolModeForModel('openai/gpt-5.4-mini')).toBe('native');
     expect(resolveToolModeForModel('meta-llama/llama-3.1-70b-instruct')).toBe('native');
     expect(resolveToolModeForModel('openai/gpt-4-turbo')).toBe('native');
   });
@@ -389,9 +365,9 @@ describe('Response Conversion', () => {
         },
         timing: { totalDurationMs: 1500, attempts: 1 },
         model: {
-          requested: 'claude-3-opus-20240229',
-          actual: 'claude-3-opus-20240229',
-          provider: 'anthropic',
+          requested: 'gpt-5.4-mini',
+          actual: 'gpt-5.4-mini',
+          provider: 'openai',
         },
         cache: {
           markersInRequest: 2,
@@ -412,7 +388,7 @@ describe('Response Conversion', () => {
     expect(result.usage.outputTokens).toBe(50);
     expect(result.usage.cacheCreationTokens).toBe(10);
     expect(result.usage.cacheReadTokens).toBe(20);
-    expect(result.model).toBe('claude-3-opus-20240229');
+    expect(result.model).toBe('gpt-5.4-mini');
     expect(result.raw).toEqual({ id: 'resp-123' });
   });
   
@@ -526,7 +502,7 @@ describe('Edge Cases: Thinking Block Conversion', () => {
         stop: { reason: 'end_turn', wasTruncated: false },
         usage: { inputTokens: 50, outputTokens: 30 },
         timing: { totalDurationMs: 500, attempts: 1 },
-        model: { requested: 'claude-3-opus', actual: 'claude-3-opus', provider: 'anthropic' },
+        model: { requested: 'gpt-5.4-mini', actual: 'gpt-5.4-mini', provider: 'openai' },
         cache: { markersInRequest: 0, tokensCreated: 0, tokensRead: 0, hitRatio: 0 },
       },
       raw: { request: null, response: null },
@@ -601,25 +577,25 @@ describe('Edge Cases: Tool Results with Images', () => {
 describe('Edge Cases: Empty Content', () => {
   it('should handle message with empty content array', () => {
     const input: ParticipantMessage = {
-      participant: 'Claude',
+      participant: 'GigaChat',
       content: [],
     };
     
     const result = toMembraneMessage(input);
     expect(result.content).toHaveLength(0);
-    expect(result.participant).toBe('Claude');
+    expect(result.participant).toBe('GigaChat');
   });
   
   it('should handle request with no tools', () => {
     const input: LLMRequest = {
       messages: [{ participant: 'User', content: [{ type: 'text', text: 'Hello' }] }],
       config: {
-        model: 'claude-3-5-sonnet-20241022',
+        model: 'gpt-5.4-mini',
         temperature: 1.0,
         max_tokens: 4096,
         top_p: 1.0,
         mode: 'prefill',
-        botName: 'Claude',
+        botName: 'GigaChat',
       },
     };
     
@@ -631,12 +607,12 @@ describe('Edge Cases: Empty Content', () => {
     const input: LLMRequest = {
       messages: [{ participant: 'User', content: [{ type: 'text', text: 'Hello' }] }],
       config: {
-        model: 'claude-3-5-sonnet-20241022',
+        model: 'gpt-5.4-mini',
         temperature: 1.0,
         max_tokens: 4096,
         top_p: 1.0,
         mode: 'prefill',
-        botName: 'Claude',
+        botName: 'GigaChat',
       },
     };
     
@@ -650,16 +626,16 @@ describe('Edge Cases: Multi-participant Conversations', () => {
     const messages: ParticipantMessage[] = [
       { participant: 'Alice', content: [{ type: 'text', text: 'Hey everyone!' }] },
       { participant: 'Bob', content: [{ type: 'text', text: 'Hi Alice!' }] },
-      { participant: 'Claude', content: [{ type: 'text', text: 'Hello!' }] },
+      { participant: 'GigaChat', content: [{ type: 'text', text: 'Hello!' }] },
       { participant: 'Charlie', content: [{ type: 'text', text: 'Whats up?' }] },
-      { participant: 'Claude', content: [{ type: 'text', text: 'Not much, you?' }] },
+      { participant: 'GigaChat', content: [{ type: 'text', text: 'Not much, you?' }] },
     ];
     
     const membrane = toMembraneMessages(messages);
     const result = fromMembraneMessages(membrane);
     
     expect(result.map(m => m.participant)).toEqual([
-      'Alice', 'Bob', 'Claude', 'Charlie', 'Claude'
+      'Alice', 'Bob', 'GigaChat', 'Charlie', 'GigaChat'
     ]);
   });
   
@@ -667,15 +643,15 @@ describe('Edge Cases: Multi-participant Conversations', () => {
     const input: LLMRequest = {
       messages: [
         { participant: 'Alice', content: [{ type: 'text', text: 'Hello' }] },
-        { participant: 'Claude', content: [] },
+        { participant: 'GigaChat', content: [] },
       ],
       config: {
-        model: 'claude-3-5-sonnet-20241022',
+        model: 'gpt-5.4-mini',
         temperature: 1.0,
         max_tokens: 4096,
         top_p: 1.0,
         mode: 'prefill',
-        botName: 'Claude',
+        botName: 'GigaChat',
       },
       stop_sequences: ['Alice:', 'Bob:', 'Charlie:'],
     };
@@ -723,9 +699,9 @@ describe('Edge Cases: Response Usage Details', () => {
         },
         timing: { totalDurationMs: 2000, attempts: 1 },
         model: {
-          requested: 'claude-3-5-sonnet-20241022',
-          actual: 'claude-3-5-sonnet-20241022',
-          provider: 'anthropic',
+          requested: 'gpt-5.4-mini',
+          actual: 'gpt-5.4-mini',
+          provider: 'openai',
         },
         cache: {
           markersInRequest: 3,
@@ -768,26 +744,10 @@ describe('Edge Cases: Response Usage Details', () => {
 });
 
 describe('Edge Cases: Model-specific Tool Mode Selection', () => {
-  it('should return xml for all Claude model variants', () => {
-    const claudeModels = [
-      'claude-3-5-sonnet-20241022',
-      'claude-3-5-sonnet-latest',
-      'claude-3-opus-20240229',
-      'claude-3-haiku-20240307',
-      'claude-3-sonnet-20240229',
-      'claude-2.1',
-      'claude-instant-1.2',
-    ];
-    
-    for (const model of claudeModels) {
-      expect(resolveToolModeForModel(model)).toBe('xml');
-    }
-  });
-  
   it('should return native for all OpenRouter models', () => {
     const openrouterModels = [
-      'anthropic/claude-3-opus',
-      'anthropic/claude-3-sonnet',
+      'openai/gpt-5.4-mini',
+      'openai/gpt-5.4',
       'openai/gpt-4-turbo',
       'meta-llama/llama-3.1-70b-instruct',
       'google/gemini-pro',
@@ -799,7 +759,9 @@ describe('Edge Cases: Model-specific Tool Mode Selection', () => {
     }
   });
   
-  it('should return native for unknown models as safe default', () => {
+  it('should return native for direct OpenAI and unknown models', () => {
+    expect(resolveToolModeForModel('gpt-5.4-mini')).toBe('native');
+    expect(resolveToolModeForModel('gpt-5.4')).toBe('native');
     expect(resolveToolModeForModel('unknown-model')).toBe('native');
     expect(resolveToolModeForModel('gpt-4')).toBe('native');
     expect(resolveToolModeForModel('llama-3-70b')).toBe('native');

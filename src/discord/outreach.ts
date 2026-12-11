@@ -98,8 +98,8 @@ export function loadOutreachConfig(
   return {
     guildId,
     ownerId,
-    questionModel: env.OUTREACH_QUESTION_MODEL?.trim() || 'claude-sonnet-5-5',
-    replyModel: env.OUTREACH_REPLY_MODEL?.trim() || 'claude-haiku-5-5',
+    questionModel: env.OUTREACH_QUESTION_MODEL?.trim() || 'gpt-5.4',
+    replyModel: env.OUTREACH_REPLY_MODEL?.trim() || 'gpt-5.4-mini',
     dailyLimit: boundedInteger(env.OUTREACH_DAILY_LIMIT, 'OUTREACH_DAILY_LIMIT', 1, 0, 5),
     cooldownDays: boundedInteger(env.OUTREACH_COOLDOWN_DAYS, 'OUTREACH_COOLDOWN_DAYS', 30, 1, 365),
     // At most 90 days: `lastAsked`, which the gap is read from, is kept at least that long
@@ -1229,7 +1229,6 @@ export class OutreachService {
     const response = await this.complete({
       model: this.config.questionModel,
       max_tokens: 8000,
-      thinking: 'adaptive',
       outputSchema: schema,
       messages: [{ role: 'user', content: prompt }],
     })

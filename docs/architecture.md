@@ -1,8 +1,8 @@
-# Chapter3 Architecture
+# GigaChat Architecture
 
 ## Overview
 
-Chapter3 is a Discord chat bot framework built in TypeScript, designed as a replacement for chapter2. It implements a sophisticated context management system with support for multiple LLM providers, MCP tool integration, and advanced Discord features like history commands and rolling context.
+GigaChat is a Discord chat bot built in TypeScript on the Chapter3 framework, designed as a replacement for chapter2. It runs on OpenAI models and implements a sophisticated context management system with MCP tool integration and advanced Discord features like history commands and rolling context.
 
 ### Core Principles
 
@@ -412,7 +412,7 @@ interface LLMRequest {
 }
 
 interface ParticipantMessage {
-  participant: string  // "Alice", "Bob", "Claude", etc.
+  participant: string  // "Alice", "Bob", "GigaChat", etc.
   content: ContentBlock[]
   timestamp?: Date
   messageId?: string  // Discord message ID (for cache markers)
@@ -477,10 +477,10 @@ interface ToolDefinition {
 **Role**: Transform participant-based format to provider-specific formats and handle completions
 
 **Responsibilities**:
-- Route requests to correct provider (Anthropic, Bedrock, OpenAI, Google)
+- Route requests to correct provider (OpenAI, OpenRouter, OpenAI-compatible)
 - **Transform participant-based format to provider-specific format**
 - **Transform to prefill or chat mode** (based on config)
-  - **Prefill**: Convert to colon format (`"Alice: text\n\nBob: text\n\nClaude:"`)
+  - **Prefill**: Convert to colon format (`"Alice: text\n\nBob: text\n\nGigaChat:"`)
   - **Chat**: Map participants to user/assistant roles
 - Add ephemeral tool descriptions (for prefill mode)
 - Handle retries with configurable count
@@ -548,13 +548,13 @@ interface LLMProvider {
 [
   { participant: "Alice", content: [{ type: "text", text: "Hello" }] },
   { participant: "Bob", content: [{ type: "text", text: "Hi" }] },
-  { participant: "Claude", content: [{ type: "text", text: "" }] }
+  { participant: "GigaChat", content: [{ type: "text", text: "" }] }
 ]
 
-// Output: Provider format (Anthropic)
+// Output: Provider format (prefill)
 [
   { role: "user", content: "<cmd>cat untitled.txt</cmd>" },
-  { role: "assistant", content: "Alice: Hello\n\nBob: Hi\n\nClaude:" }
+  { role: "assistant", content: "Alice: Hello\n\nBob: Hi\n\nGigaChat:" }
 ]
 ```
 
@@ -563,9 +563,9 @@ interface LLMProvider {
 // Input: ParticipantMessage[]
 [
   { participant: "Alice", content: [{ type: "text", text: "Hello" }] },
-  { participant: "Claude", content: [{ type: "text", text: "Hi there!" }] },
+  { participant: "GigaChat", content: [{ type: "text", text: "Hi there!" }] },
   { participant: "Bob", content: [{ type: "text", text: "Thanks" }] },
-  { participant: "Claude", content: [{ type: "text", text: "" }] }
+  { participant: "GigaChat", content: [{ type: "text", text: "" }] }
 ]
 
 // Output: Provider format (grouped by bot/non-bot)
@@ -578,10 +578,10 @@ interface LLMProvider {
 ```
 
 **Providers**:
-- `AnthropicProvider`: Direct Anthropic API
-- `BedrockProvider`: Anthropic via AWS Bedrock
-- `OpenAIProvider`: OpenAI-compatible API with custom fields
-- `GoogleProvider`: Google Gemini API
+- `OpenAIProvider`: OpenAI Chat Completions (gpt-5.4-mini, gpt-5.4) and compatible APIs
+- `OpenAICompletionsProvider`: Legacy /v1/completions endpoint for base models
+- `OpenRouterProvider`: OpenRouter, including prefill for models that accept it
+- `OpenAIImageProvider`: OpenAI image generation models
 
 ### 8. Tool System
 
@@ -658,7 +658,7 @@ interface ToolResult {
 
 ### Design Rationale
 
-Discord conversations are inherently **multi-participant** - Alice, Bob, and Claude all participate equally. The internal API reflects this reality rather than imposing artificial "user" vs "assistant" roles.
+Discord conversations are inherently **multi-participant** - Alice, Bob, and GigaChat all participate equally. The internal API reflects this reality rather than imposing artificial "user" vs "assistant" roles.
 
 **Context Builder** outputs participant-based format (honest representation of Discord).
 **LLM Middleware** transforms to provider-specific format (prefill colon format, or chat roles).
@@ -677,9 +677,9 @@ Discord conversations are inherently **multi-participant** - Alice, Bob, and Cla
 
 **Discord:**
 ```
-Alice: Hey Claude, what's the weather?
+Alice: Hey GigaChat, what's the weather?
 Bob: Yeah I want to know too
-Claude: 
+GigaChat: 
 ```
 
 **Context Builder Output (Normalized):**
@@ -688,7 +688,7 @@ Claude:
   messages: [
     {
       participant: 'Alice',
-      content: [{ type: 'text', text: "Hey Claude, what's the weather?" }],
+      content: [{ type: 'text', text: "Hey GigaChat, what's the weather?" }],
       messageId: '001'
     },
     {
@@ -697,12 +697,12 @@ Claude:
       messageId: '002'
     },
     {
-      participant: 'Claude',
+      participant: 'GigaChat',
       content: [{ type: 'text', text: '' }]  // Completion target
     }
   ],
-  stopSequences: ['Alice:', 'Bob:', 'Claude:'],
-  config: { mode: 'prefill', model: 'claude-3-5-sonnet-20241022', ... }
+  stopSequences: ['Alice:', 'Bob:', 'GigaChat:'],
+  config: { mode: 'prefill', model: 'local:llama3', ... }
 }
 ```
 
@@ -712,7 +712,7 @@ Claude:
   { role: 'user', content: '<cmd>cat untitled.txt</cmd>' },
   { 
     role: 'assistant', 
-    content: "Alice: Hey Claude, what's the weather?\n\nBob: Yeah I want to know too\n\nClaude:"
+    content: "Alice: Hey GigaChat, what's the weather?\n\nBob: Yeah I want to know too\n\nGigaChat:"
   }
 ]
 ```
@@ -722,7 +722,7 @@ Claude:
 [
   { 
     role: 'user', 
-    content: "Alice: Hey Claude, what's the weather?\nBob: Yeah I want to know too"
+    content: "Alice: Hey GigaChat, what's the weather?\nBob: Yeah I want to know too"
   },
   { role: 'assistant', content: '' }
 ]
@@ -734,9 +734,9 @@ Claude:
 ```
 Alice: Check out this photo [image]
 Bob: Nice!
-Claude: That's a beautiful sunset!
+GigaChat: That's a beautiful sunset!
 Alice: Can you describe it in detail?
-Claude:
+GigaChat:
 ```
 
 **Context Builder Output:**
@@ -761,7 +761,7 @@ Claude:
       messageId: '002'
     },
     {
-      participant: 'Claude',
+      participant: 'GigaChat',
       content: [{ type: 'text', text: "That's a beautiful sunset!" }],
       messageId: '003'
     },
@@ -771,7 +771,7 @@ Claude:
       messageId: '004'
     },
     {
-      participant: 'Claude',
+      participant: 'GigaChat',
       content: [{ type: 'text', text: '' }]
     }
   ],
@@ -799,7 +799,7 @@ Claude:
   },
   {
     role: 'assistant',
-    content: "Bob: Nice!\n\nClaude: That's a beautiful sunset!\n\nAlice: Can you describe it in detail?\n\nClaude:"
+    content: "Bob: Nice!\n\nGigaChat: That's a beautiful sunset!\n\nAlice: Can you describe it in detail?\n\nGigaChat:"
   }
 ]
 ```
@@ -809,9 +809,9 @@ Claude:
 **Discord:**
 ```
 Alice: What time is it in Tokyo?
-Claude: [uses get_time tool]
+GigaChat: [uses get_time tool]
 [tool result: 14:30 JST]
-Claude:
+GigaChat:
 ```
 
 **Context Builder Output:**
@@ -823,7 +823,7 @@ Claude:
       content: [{ type: 'text', text: 'What time is it in Tokyo?' }]
     },
     {
-      participant: 'Claude',
+      participant: 'GigaChat',
       content: [
         {
           type: 'tool_use',
@@ -834,7 +834,7 @@ Claude:
       ]
     },
     {
-      participant: 'Claude',  // Tool results attributed to bot
+      participant: 'GigaChat',  // Tool results attributed to bot
       content: [
         {
           type: 'tool_result',
@@ -844,7 +844,7 @@ Claude:
       ]
     },
     {
-      participant: 'Claude',
+      participant: 'GigaChat',
       content: [{ type: 'text', text: '' }]
     }
   ],
@@ -865,11 +865,11 @@ Claude:
     role: 'assistant',
     content: `Alice: What time is it in Tokyo?
 
-Claude>[get_time]: {"timezone": "Asia/Tokyo"}
+GigaChat>[get_time]: {"timezone": "Asia/Tokyo"}
 
-Claude<[get_time]: 14:30 JST
+GigaChat<[get_time]: 14:30 JST
 
-Claude:`
+GigaChat:`
   }
 ]
 ```
@@ -898,7 +898,7 @@ Claude:`
 
 **Stop Sequences in Prefill Mode:**
 - Extract all unique participant names from messages
-- Add colon suffix: `["Alice:", "Bob:", "Claude:"]`
+- Add colon suffix: `["Alice:", "Bob:", "GigaChat:"]`
 - Prevents bot from speaking as other participants
 
 **Consecutive Non-Bot Messages in Chat Mode:**
@@ -961,9 +961,9 @@ Claude:`
 
 9. AgentLoop → LLMMiddleware.complete()
    ├─→ Receives LLMRequest with participant-based messages
-   ├─→ Selects provider (Anthropic/Bedrock/OpenAI/Google)
+   ├─→ Selects provider (OpenAI/OpenRouter/OpenAI-compatible)
    ├─→ Transforms participant format to provider format:
-   │   ├─ Prefill mode: "Alice: text\n\nBob: text\n\nClaude:"
+   │   ├─ Prefill mode: "Alice: text\n\nBob: text\n\nGigaChat:"
    │   └─ Chat mode: Maps participants to user/assistant roles
    ├─→ Adds ephemeral tool descriptions (prefill mode)
    ├─→ Calls provider API (with retries)
@@ -1002,8 +1002,6 @@ Claude:`
 ### Primary Dependencies
 - **discord.js** v14 - Discord API client
 - **@modelcontextprotocol/sdk** - MCP client
-- **@anthropic-ai/sdk** - Anthropic API
-- **@aws-sdk/client-bedrock-runtime** - AWS Bedrock
 - **openai** - OpenAI and compatible APIs
 - **@google/generative-ai** - Google Gemini API
 
@@ -1054,8 +1052,6 @@ chapter3/
 │   │   ├── chat.ts                 # Chat mode transformer
 │   │   └── providers/
 │   │       ├── base.ts             # Provider interface
-│   │       ├── anthropic.ts        # Anthropic provider
-│   │       ├── bedrock.ts          # Bedrock provider
 │   │       ├── openai.ts           # OpenAI provider
 │   │       └── google.ts           # Google provider
 │   │
@@ -1112,7 +1108,7 @@ chapter3/
 
 ### 2. Why Participant-Based Internal API?
 - **Honest representation**: Discord is multi-participant, not user/assistant
-- **Prefill is natural**: Colon format (`"Alice: ...\n\nClaude:"`) is the native form
+- **Prefill is natural**: Colon format (`"Alice: ...\n\nGigaChat:"`) is the native form
 - **No artificial roles**: Context Builder doesn't need to decide who is "user" vs "assistant"
 - **Easy to debug**: Participant format is human-readable
 - **Extensible**: Easy to add more participant types (bots, system, etc.)
@@ -1158,11 +1154,11 @@ See `config_examples.md` for detailed configuration examples.
 ### Minimal Bot Config
 
 ```yaml
-# config/bots/claude.yaml
-name: Claude  # Name used in LLM context
+# config/bots/GigaChat.yaml
+name: GigaChat  # Name used in LLM context
 
-mode: prefill
-continuationModel: claude-3-5-sonnet-20241022
+mode: chat
+continuationModel: gpt-5.4-mini
 temperature: 1.0
 maxTokens: 4096
 
@@ -1185,20 +1181,10 @@ discordBackoffMax: 32000
 ```yaml
 # config/shared.yaml
 vendors:
-  anthropic:
-    config:
-      anthropic_api_key: "sk-ant-..."
+  openai:
+    # Uses the OPENAI_API_KEY env var
     provides:
-      - "claude-3-5-sonnet-20241022"
-      - "claude-3-opus-20240229"
-  
-  aws-bedrock:
-    config:
-      aws_access_key: "AKIA..."
-      aws_secret_key: "..."
-      aws_region: "us-west-2"
-    provides:
-      - "anthropic\\.claude.*"
+      - "gpt-.*"
 ```
 
 ## Error Handling
@@ -1229,7 +1215,7 @@ vendors:
 logger.info({
   component: 'AgentLoop',
   event: 'activation',
-  botId: 'claude',
+  botId: 'gigachat',
   channelId: '123',
   messageId: '456',
   activated: true
@@ -1269,16 +1255,16 @@ logger.info({
 
 ### Single Bot Process
 ```bash
-BOT_NAME=claude node dist/main.js
+BOT_NAME=GigaChat node dist/main.js
 ```
 
 ### Multiple Bots (Different Processes)
 ```bash
 # Terminal 1
-BOT_NAME=claude node dist/main.js
+BOT_NAME=GigaChat node dist/main.js
 
 # Terminal 2
-BOT_NAME=opus node dist/main.js
+BOT_NAME=OtherBot node dist/main.js
 ```
 
 ### Process Management
@@ -1289,7 +1275,7 @@ BOT_NAME=opus node dist/main.js
 
 ### Environment Variables
 ```bash
-BOT_NAME=claude           # Required
+BOT_NAME=GigaChat         # Required
 CONFIG_PATH=./config      # Optional, default: ./config
 TOOLS_PATH=./tools        # Optional, default: ./tools
 CACHE_PATH=./cache        # Optional, default: ./cache

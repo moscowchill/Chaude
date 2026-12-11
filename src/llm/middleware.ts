@@ -15,7 +15,6 @@ import {
   LLMError,
   VendorConfig,
   ToolDefinition,
-  ThinkingMode,
   Effort,
 } from '../types.js'
 import { DailyBudget } from './budget.js'
@@ -31,14 +30,14 @@ export interface LLMProvider {
   readonly supportedModes: ('prefill' | 'chat')[]
   complete(request: ProviderRequest): Promise<LLMCompletion>
   countInputTokens?(request: ProviderRequest): Promise<number>
-  /** Calls a vendor's own endpoint, so its published list prices apply (Anthropic always does) */
+  /** Calls a vendor's own endpoint, so its published list prices apply */
   listPriced?: boolean
   /** Whether the model accepts an assistant prefill, which prefill mode is built on */
   supportsPrefill?(model: string): boolean
 }
 
-/** Content block for Anthropic API messages */
-export interface AnthropicContentBlock {
+/** Content block in a provider message (text, image, tool use, tool result) */
+export interface ContentBlockPayload {
   type: string
   text?: string
   source?: {
@@ -50,8 +49,8 @@ export interface AnthropicContentBlock {
   [key: string]: unknown  // Allow additional properties for different block types
 }
 
-/** Tool definition for Anthropic API */
-export interface AnthropicToolDefinition {
+/** Tool definition sent to a provider (snake_case input_schema) */
+export interface ProviderToolDefinition {
   name: string
   description: string
   input_schema: Record<string, unknown>
@@ -64,20 +63,18 @@ export interface ProviderRequest {
   max_tokens: number
   top_p: number
   stop_sequences?: string[]
-  tools?: AnthropicToolDefinition[]
+  tools?: ProviderToolDefinition[]
   presence_penalty?: number
   frequency_penalty?: number
-  /** Anthropic API thinking; unset uses the provider's per-model default */
-  thinking?: ThinkingMode
-  /** Anthropic output_config.effort; unset uses the model's default */
+  /** Sent as reasoning_effort to reasoning models; unset uses the model's default */
   effort?: Effort
-  /** JSON schema the reply must match (Anthropic structured output), where the model supports it */
+  /** JSON schema the reply must match (structured output), where the model supports it */
   outputSchema?: Record<string, unknown>
 }
 
 export interface ProviderMessage {
   role: 'system' | 'user' | 'assistant'
-  content: string | AnthropicContentBlock[]
+  content: string | ContentBlockPayload[]
 }
 
 export class LLMMiddleware {
@@ -117,8 +114,8 @@ export class LLMMiddleware {
         `Provider ${provider.name} does not support ${request.config.mode} mode`
       )
     }
-    // Current Claude models reject an assistant prefill; stripping it would leave
-    // nothing of the conversation, so refuse with a clear message
+    // Some models reject an assistant prefill; stripping it would leave nothing of
+    // the conversation, so refuse with a clear message
     if (request.config.mode === 'prefill' && provider.supportsPrefill?.(request.config.model) === false) {
       throw new LLMError(`${request.config.model} does not accept an assistant prefill; use mode: chat`)
     }
@@ -191,7 +188,7 @@ export class LLMMiddleware {
     
     // Add system prompt if present (with cache_control for prompt caching if enabled)
     if (request.system_prompt) {
-      const systemContent: AnthropicContentBlock = {
+      const systemContent: ContentBlockPayload = {
         type: 'text',
         text: request.system_prompt,
       }
@@ -206,12 +203,12 @@ export class LLMMiddleware {
 
     // Add context prefix as first cached assistant message (for simulacrum seeding)
     if (request.context_prefix) {
-      // Need a user message first (Anthropic requires user->assistant alternation)
+      // Need a user message first (chat APIs expect user->assistant alternation)
       messages.push({
         role: 'user',
         content: '[conversation begins]',
       })
-      const prefixContent: AnthropicContentBlock = {
+      const prefixContent: ContentBlockPayload = {
         type: 'text',
         text: request.context_prefix,
       }
@@ -247,7 +244,7 @@ export class LLMMiddleware {
         }
         
         // Add message with image as user turn
-        const userContent: AnthropicContentBlock[] = []
+        const userContent: ContentBlockPayload[] = []
         if (formatted.text) {
           userContent.push({type: 'text', text: `${msg.participant}: ${formatted.text}`})
         }
@@ -272,7 +269,7 @@ export class LLMMiddleware {
         // Flush everything before this message WITH cache_control (if caching enabled)
         if (currentConversation.length > 0) {
           const content = currentConversation.map(e => e.text).join(joiner)
-          const contentBlock: AnthropicContentBlock = { type: 'text', text: content }
+          const contentBlock: ContentBlockPayload = { type: 'text', text: content }
           if (promptCachingEnabled) {
             contentBlock.cache_control = { type: 'ephemeral', ttl: '1h' }
           }
@@ -426,8 +423,8 @@ export class LLMMiddleware {
       })
     }
 
-    // Anthropic API rejects assistant prefill ending with trailing whitespace
-    // Trim the final assistant message if it exists
+    // Trim trailing whitespace from the final assistant message: a prefill
+    // that ends in whitespace degrades the continuation
     const lastMessage = messages[messages.length - 1]
     if (lastMessage?.role === 'assistant' && typeof lastMessage.content === 'string') {
       lastMessage.content = lastMessage.content.trimEnd()
@@ -568,9 +565,9 @@ export class LLMMiddleware {
             userMsg.content = `${userMsg.content}:\n${botName}:`
           } else if (Array.isArray(userMsg.content)) {
             // Find last text block and append
-            const lastTextIdx = userMsg.content.map((c: AnthropicContentBlock) => c.type).lastIndexOf('text')
+            const lastTextIdx = userMsg.content.map((c: ContentBlockPayload) => c.type).lastIndexOf('text')
             if (lastTextIdx >= 0) {
-              const block = userMsg.content[lastTextIdx] as AnthropicContentBlock
+              const block = userMsg.content[lastTextIdx] as ContentBlockPayload
               if (block.cache_control) {
                 // Don't mutate a cached block (would invalidate the prefix every turn)
                 userMsg.content.push({ type: 'text', text: `:\n${botName}:` })
@@ -595,16 +592,15 @@ export class LLMMiddleware {
       tools: this.formatToolsForApi(request.tools),
       presence_penalty: request.config.presence_penalty,
       frequency_penalty: request.config.frequency_penalty,
-      thinking: request.config.thinking,
       effort: request.config.effort,
     }
   }
 
   /**
-   * Format tools for Anthropic API
+   * Format tools for the provider request
    * Converts inputSchema to input_schema and removes internal fields
    */
-  private formatToolsForApi(tools?: ToolDefinition[]): AnthropicToolDefinition[] | undefined {
+  private formatToolsForApi(tools?: ToolDefinition[]): ProviderToolDefinition[] | undefined {
     if (!tools || tools.length === 0) return undefined
 
     return tools.map(tool => ({
@@ -614,7 +610,7 @@ export class LLMMiddleware {
     }))
   }
 
-  /** Check if a provider message has non-empty content (Anthropic rejects empty user messages) */
+  /** Check if a provider message has non-empty content (empty user messages are invalid) */
   private hasContent(msg: ProviderMessage): boolean {
     if (typeof msg.content === 'string') return msg.content.trim().length > 0
     if (Array.isArray(msg.content)) return msg.content.length > 0
@@ -682,7 +678,7 @@ export class LLMMiddleware {
 
     // If there's a cache marker or images, return content as array of blocks
     if ((hasMarker && cachedParts.length > 0) || images.length > 0) {
-      const content: AnthropicContentBlock[] = []
+      const content: ContentBlockPayload[] = []
       if (hasMarker && cachedParts.length > 0) {
         content.push({
           type: 'text',
@@ -698,10 +694,10 @@ export class LLMMiddleware {
           content.push({ type: 'text', text: allParts.join('\n') })
         }
       }
-      // Add images, stripping tokenEstimate (Anthropic API doesn't allow extra fields)
+      // Add images, stripping tokenEstimate (an internal field the API must not receive)
       for (const img of images) {
         const { tokenEstimate: _tokenEstimate, ...cleanImage } = img as ImageContent & { tokenEstimate?: number }
-        content.push(cleanImage as AnthropicContentBlock)
+        content.push(cleanImage as ContentBlockPayload)
       }
       return {
         role: 'user',
@@ -716,19 +712,19 @@ export class LLMMiddleware {
     }
   }
 
-  private formatContentForPrefill(content: ContentBlock[], participant: string): {text: string, images: AnthropicContentBlock[]} {
+  private formatContentForPrefill(content: ContentBlock[], participant: string): {text: string, images: ContentBlockPayload[]} {
     const parts: string[] = []
-    const images: AnthropicContentBlock[] = []
+    const images: ContentBlockPayload[] = []
 
     for (const block of content) {
       if (block.type === 'text') {
         parts.push((block as TextContent).text)
       } else if (block.type === 'image') {
-        // Images are handled separately - will be added as content blocks in Anthropic format
-        // Strip tokenEstimate (Anthropic API doesn't allow extra fields)
+        // Images are handled separately - they are added as image content blocks
+        // Strip tokenEstimate (an internal field the API must not receive)
         const imageBlock = block as ImageContent & { tokenEstimate?: number }
         const { tokenEstimate: _tokenEstimate, ...cleanImage } = imageBlock
-        images.push(cleanImage as AnthropicContentBlock)
+        images.push(cleanImage as ContentBlockPayload)
       } else if (block.type === 'tool_use') {
         const toolUse = block as ToolUseContent
         // Format as: Name>[toolname]: {json}
@@ -754,7 +750,7 @@ export class LLMMiddleware {
       .join('\n')
   }
 
-  // Anthropic-style XML tag constants (assembled to avoid triggering stop sequences)
+  // Inline tool XML tag constants (assembled to avoid triggering stop sequences)
   private static readonly FUNCTIONS_OPEN = '<' + 'functions>'
   private static readonly FUNCTIONS_CLOSE = '</' + 'functions>'
   private static readonly FUNCTION_OPEN = '<' + 'function>'
@@ -769,7 +765,7 @@ export class LLMMiddleware {
   private static readonly FUNC_CALLS_CLOSE_EX = '</' + 'function_calls>'
 
   private formatToolsForPrefill(tools: ToolDefinition[]): string {
-    // Format each tool as JSON inside <function> tags (Anthropic's actual format)
+    // Format each tool as JSON inside <function> tags
     const formatted = tools.map((tool) => {
       const toolDef = {
         description: tool.description,

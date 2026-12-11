@@ -1,7 +1,7 @@
 /**
  * OpenRouter Provider
  * 
- * OpenRouter is an API gateway that supports many models including Anthropic models.
+ * OpenRouter is an API gateway that serves models from many vendors.
  * Unlike standard OpenAI, OpenRouter DOES support prefill mode by allowing
  * the last message to be a partial assistant message.
  * 
@@ -22,7 +22,7 @@ export interface OpenRouterProviderConfig {
 
 export class OpenRouterProvider implements LLMProvider {
   readonly name = 'openrouter'
-  // OpenRouter supports prefill for models that support it (like Claude)
+  // OpenRouter supports prefill for models that accept it
   readonly supportedModes: ('prefill' | 'chat')[] = ['prefill', 'chat']
 
   private apiKey: string

@@ -6,17 +6,17 @@
  */
 
 import { describe, it, expect } from 'vitest'
-import { LLMMiddleware, LLMProvider, ProviderRequest, AnthropicContentBlock } from './middleware.js'
+import { LLMMiddleware, LLMProvider, ProviderRequest, ContentBlockPayload } from './middleware.js'
 import type { LLMRequest, ModelConfig, LLMCompletion, ParticipantMessage } from '../types.js'
 
 function makeConfig(overrides: Partial<ModelConfig> = {}): ModelConfig {
   return {
-    model: 'claude-haiku-4-5-20251001',
+    model: 'gpt-5.4-nano',
     temperature: 1.0,
     max_tokens: 4096,
     top_p: 1.0,
     mode: 'chat',
-    botName: 'Chaude',
+    botName: 'GigaChat',
     ...overrides,
   }
 }
@@ -37,7 +37,7 @@ async function transform(request: LLMRequest): Promise<ProviderRequest> {
   const middleware = new LLMMiddleware()
   let captured: ProviderRequest | undefined
   const stub: LLMProvider = {
-    name: 'anthropic',
+    name: 'openai',
     supportedModes: ['prefill', 'chat'],
     complete: async (req: ProviderRequest): Promise<LLMCompletion> => {
       captured = req
@@ -49,16 +49,16 @@ async function transform(request: LLMRequest): Promise<ProviderRequest> {
       }
     },
   }
-  middleware.registerProvider(stub, 'anthropic')
-  middleware.setVendorConfigs({ anthropic: { provides: ['claude-*'] } } as never)
+  middleware.registerProvider(stub, 'openai')
+  middleware.setVendorConfigs({ openai: { provides: ['gpt-*'] } } as never)
   await middleware.complete(request)
   if (!captured) throw new Error('provider was not called')
   return captured
 }
 
-function blocksOf(content: string | AnthropicContentBlock[]): AnthropicContentBlock[] {
+function blocksOf(content: string | ContentBlockPayload[]): ContentBlockPayload[] {
   expect(Array.isArray(content)).toBe(true)
-  return content as AnthropicContentBlock[]
+  return content as ContentBlockPayload[]
 }
 
 describe('transformToChat prompt caching', () => {
@@ -98,7 +98,7 @@ describe('transformToChat prompt caching', () => {
     // Only the LAST system block should carry the marker (one breakpoint caches both)
     const first = systems[0]!.content
     const last = blocksOf(systems[1]!.content)
-    expect(typeof first === 'string' || !(first as AnthropicContentBlock[])[0]!.cache_control).toBe(true)
+    expect(typeof first === 'string' || !(first as ContentBlockPayload[])[0]!.cache_control).toBe(true)
     expect(last[0]!.cache_control).toEqual({ type: 'ephemeral', ttl: '1h' })
   })
 
@@ -125,7 +125,7 @@ describe('transformToChat prompt caching', () => {
     const req = await transform({
       messages: [
         msg('Alice', 'question'),
-        msg('Chaude', 'bot answer', true),  // marker on the bot message
+        msg('GigaChat', 'bot answer', true),  // marker on the bot message
         msg('Alice', 'follow-up'),
       ],
       config: makeConfig(),
@@ -184,24 +184,22 @@ describe('transformToChat prompt caching', () => {
     // Cached block must be untouched; prefill lands in its own uncached block
     expect(blocks[0]!.text).toBe('Alice: only message')
     expect(blocks[0]!.cache_control).toBeDefined()
-    expect(blocks[blocks.length - 1]!.text).toContain('Chaude:')
+    expect(blocks[blocks.length - 1]!.text).toContain('GigaChat:')
     expect(blocks[blocks.length - 1]!.cache_control).toBeUndefined()
   })
 })
 
-describe('transformToChat thinking settings', () => {
-  it('hands the bot thinking mode and effort to the provider', async () => {
+describe('transformToChat effort setting', () => {
+  it('hands the bot effort to the provider', async () => {
     const req = await transform({
       messages: [msg('Alice', 'hi')],
-      config: makeConfig({ model: 'claude-haiku-5-5', thinking: 'adaptive', effort: 'medium' }),
+      config: makeConfig({ model: 'gpt-5.4-mini', effort: 'medium' }),
     })
-    expect(req.thinking).toBe('adaptive')
     expect(req.effort).toBe('medium')
   })
 
-  it('leaves both unset when the bot does not choose them', async () => {
+  it('leaves it unset when the bot does not choose one', async () => {
     const req = await transform({ messages: [msg('Alice', 'hi')], config: makeConfig() })
-    expect(req.thinking).toBeUndefined()
     expect(req.effort).toBeUndefined()
   })
 })
@@ -211,18 +209,18 @@ describe('prefill mode on a model without assistant prefill', () => {
     const middleware = new LLMMiddleware()
     let called = false
     const stub: LLMProvider = {
-      name: 'anthropic',
+      name: 'openai',
       supportedModes: ['prefill', 'chat'],
-      supportsPrefill: (model) => model !== 'claude-haiku-5-5',
+      supportsPrefill: (model) => model !== 'gpt-5.4-mini',
       complete: async (req: ProviderRequest): Promise<LLMCompletion> => {
         called = true
         return { content: [], stopReason: 'end_turn', usage: { inputTokens: 0, outputTokens: 0 }, model: req.model }
       },
     }
-    middleware.registerProvider(stub, 'anthropic')
-    middleware.setVendorConfigs({ anthropic: { provides: ['claude-*'] } } as never)
+    middleware.registerProvider(stub, 'openai')
+    middleware.setVendorConfigs({ openai: { provides: ['gpt-*'] } } as never)
     await expect(
-      middleware.complete({ messages: [msg('Alice', 'hi')], config: makeConfig({ model: 'claude-haiku-5-5', mode: 'prefill' }) })
+      middleware.complete({ messages: [msg('Alice', 'hi')], config: makeConfig({ model: 'gpt-5.4-mini', mode: 'prefill' }) })
     ).rejects.toThrow('does not accept an assistant prefill')
     expect(called).toBe(false)
   })
@@ -232,20 +230,20 @@ describe('buildChatMessages for tool continuations', () => {
   it('drops a trailing bot turn for a model without prefill, matching the first call', () => {
     const middleware = new LLMMiddleware()
     const stub: LLMProvider = {
-      name: 'anthropic',
+      name: 'openai',
       supportedModes: ['prefill', 'chat'],
-      supportsPrefill: (model) => model !== 'claude-haiku-5-5',
+      supportsPrefill: (model) => model !== 'gpt-5.4-mini',
       complete: async (req: ProviderRequest): Promise<LLMCompletion> => ({
         content: [], stopReason: 'end_turn', usage: { inputTokens: 0, outputTokens: 0 }, model: req.model,
       }),
     }
-    middleware.registerProvider(stub, 'anthropic')
-    middleware.setVendorConfigs({ anthropic: { provides: ['claude-*'] } } as never)
-    const conversation = { messages: [msg('Alice', 'hi'), msg('Chaude', 'hello there')] }
-    const haiku55 = middleware.buildChatMessages({ ...conversation, config: makeConfig({ model: 'claude-haiku-5-5' }) })
-    expect(haiku55.at(-1)?.role).toBe('user')
-    const haiku45 = middleware.buildChatMessages({ ...conversation, config: makeConfig() })
-    expect(haiku45.at(-1)?.role).toBe('assistant')
+    middleware.registerProvider(stub, 'openai')
+    middleware.setVendorConfigs({ openai: { provides: ['gpt-*'] } } as never)
+    const conversation = { messages: [msg('Alice', 'hi'), msg('GigaChat', 'hello there')] }
+    const noPrefill = middleware.buildChatMessages({ ...conversation, config: makeConfig({ model: 'gpt-5.4-mini' }) })
+    expect(noPrefill.at(-1)?.role).toBe('user')
+    const withPrefill = middleware.buildChatMessages({ ...conversation, config: makeConfig() })
+    expect(withPrefill.at(-1)?.role).toBe('assistant')
   })
 })
 
@@ -261,14 +259,14 @@ describe('transformToChat date lines', () => {
         at('alice', 're: NEAR situation', '2026-10-03T19:49:00Z'),
         at('bob', 'audits are not perfect', '2026-10-03T19:50:00Z'),
         at('alice', 'https://x.com/some/post', '2026-10-05T13:46:00Z'),
-        at('moscowchill', '@Chaude hello', '2026-10-07T21:28:00Z'),
+        at('moscowchill', '@GigaChat hello', '2026-10-07T21:28:00Z'),
       ],
       config: makeConfig(),
     })
     expect(req.messages.at(-1)?.content).toBe(
       '[Saturday 3 October 2026]\nalice: re: NEAR situation\nbob: audits are not perfect\n' +
         '[Monday 5 October 2026]\nalice: https://x.com/some/post\n' +
-        '[Wednesday 7 October 2026]\nmoscowchill: @Chaude hello'
+        '[Wednesday 7 October 2026]\nmoscowchill: @GigaChat hello'
     )
   })
 
@@ -276,7 +274,7 @@ describe('transformToChat date lines', () => {
     const req = await transform({
       messages: [
         at('alice', 'first', '2026-10-05T10:00:00Z'),
-        at('Chaude', 'reply', '2026-10-07T09:00:00Z'),
+        at('GigaChat', 'reply', '2026-10-07T09:00:00Z'),
         at('alice', 'second', '2026-10-07T09:05:00Z'),
       ],
       config: makeConfig(),
@@ -298,12 +296,12 @@ describe('transformToChat date lines', () => {
       messages: [
         at('alice', 'old thread', '2026-10-03T10:00:00Z'),
         image,
-        at('Chaude', 'nice pic', '2026-10-07T09:01:00Z'),
-        at('alice', '@Chaude what do you think?', '2026-10-07T09:05:00Z'),
+        at('GigaChat', 'nice pic', '2026-10-07T09:01:00Z'),
+        at('alice', '@GigaChat what do you think?', '2026-10-07T09:05:00Z'),
       ],
       config: makeConfig(),
     })
-    expect(req.messages.at(-1)?.content).toBe('[Wednesday 7 October 2026]\nalice: @Chaude what do you think?')
+    expect(req.messages.at(-1)?.content).toBe('[Wednesday 7 October 2026]\nalice: @GigaChat what do you think?')
   })
 
   it('adds no date lines when messages carry no timestamps', async () => {

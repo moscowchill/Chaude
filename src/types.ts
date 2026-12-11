@@ -36,7 +36,7 @@ export interface ContextBuildResult {
  * Core abstraction - no artificial "user" vs "assistant" roles
  */
 export interface ParticipantMessage {
-  participant: string  // "Alice", "Bob", "Claude", etc.
+  participant: string  // "Alice", "Bob", "GigaChat", etc.
   content: ContentBlock[]
   timestamp?: Date
   messageId?: string  // Discord message ID (for cache markers)
@@ -44,35 +44,18 @@ export interface ParticipantMessage {
 }
 
 /**
- * Content blocks - supports text, images, tool use and API thinking
+ * Content blocks - supports text, images and tool use
  */
 export type ContentBlock =
   | TextContent
   | ImageContent
   | ToolUseContent
   | ToolResultContent
-  | ThinkingContent
-  | RedactedThinkingContent
 
 /**
- * Reasoning from an Anthropic model with API thinking on. Never shown to users; kept
- * verbatim (signature included, text often empty) because a tool continuation must
- * send it back unmodified.
+ * How much a reasoning model thinks. The OpenAI provider sends it as reasoning_effort;
+ * xhigh and max are sent as high.
  */
-export interface ThinkingContent {
-  type: 'thinking'
-  thinking: string
-  signature: string
-}
-
-export interface RedactedThinkingContent {
-  type: 'redacted_thinking'
-  data: string
-}
-
-/** Anthropic API thinking: `adaptive` lets the model decide how much to think */
-export type ThinkingMode = 'adaptive' | 'disabled'
-/** Anthropic `output_config.effort`: how much the model thinks and writes */
 export type Effort = 'low' | 'medium' | 'high' | 'xhigh' | 'max'
 
 export interface TextContent {
@@ -85,7 +68,7 @@ export interface ImageContent {
   source: {
     type: 'base64' | 'url'
     data: string  // base64 data or URL
-    media_type: string  // 'image/jpeg', 'image/png', etc. (snake_case for Anthropic API)
+    media_type: string  // 'image/jpeg', 'image/png', etc. (snake_case in provider requests)
   }
 }
 
@@ -160,10 +143,9 @@ export interface ModelConfig {
   turnEndToken?: string  // Optional token appended after each message content (e.g., '<eot>' for Gemini, preserves newlines)
   presence_penalty?: number  // Penalty for token presence (0.0-2.0)
   frequency_penalty?: number  // Penalty for token frequency (0.0-2.0)
-  prompt_caching?: boolean  // If true (default), apply cache_control markers for Anthropic prompt caching
+  prompt_caching?: boolean  // If true (default), mark the stable prefix with cache_control (providers that do not use it drop the field)
   participant_stop_sequences?: boolean  // If true, membrane generates stop sequences from participant names (default: false)
-  thinking?: ThinkingMode  // Anthropic API thinking (unset: the provider's per-model default)
-  effort?: Effort  // Anthropic output_config.effort (unset: the model's default)
+  effort?: Effort  // Sent as reasoning_effort to reasoning models (unset: the model's default)
 }
 
 /**
@@ -177,15 +159,14 @@ export interface BotConfig {
   mode: 'prefill' | 'chat'
   prefill_thinking?: boolean  // If true, prefill with <thinking> tag to enable reasoning
   debug_thinking?: boolean  // If true, send thinking content as dot-prefixed debug message
-  preserve_thinking_context?: boolean  // If true, preserve thinking traces in context (for Opus 4.5)
+  preserve_thinking_context?: boolean  // If true, preserve thinking traces in context (for models that write thinking tags)
   continuation_model: string
   temperature: number
   max_tokens: number
   top_p: number
   presence_penalty?: number  // Penalty for token presence (0.0-2.0)
   frequency_penalty?: number  // Penalty for token frequency (0.0-2.0)
-  thinking?: ThinkingMode  // Anthropic API thinking for replies (chat mode)
-  effort?: Effort  // Anthropic output_config.effort for replies (chat mode)
+  effort?: Effort  // reasoning_effort for replies (chat mode)
 
   // Context config
   recency_window_messages?: number  // Max number of messages
@@ -194,7 +175,7 @@ export interface BotConfig {
   rolling_threshold: number  // Messages before truncation
   recent_participant_count: number  // Number of recent participants for stop sequences
   authorized_roles: string[]  // Roles authorized to use .history commands
-  prompt_caching?: boolean  // Enable Anthropic prompt caching (default: true)
+  prompt_caching?: boolean  // Mark the stable prefix for prompt caching (default: true)
   
   // Image config
   include_images: boolean
@@ -206,7 +187,7 @@ export interface BotConfig {
   include_text_attachments: boolean
   max_text_attachment_kb: number  // Max size per text attachment in KB
   max_message_chars: number       // Max chars per message (0 = unlimited, truncates with notice)
-  summarization_model?: string    // Model for summarizing oversized attachments (default: claude-haiku-5-5)
+  summarization_model?: string    // Model for summarizing oversized attachments (default: gpt-5.4-mini)
 
   // Tool config
   tools_enabled: boolean
@@ -440,7 +421,7 @@ export interface CachedImage {
   hash: string
   width?: number
   height?: number
-  tokenEstimate?: number  // Anthropic formula: (width * height) / 750
+  tokenEstimate?: number  // Estimate: (width * height) / 750
 }
 
 export interface CachedDocument {

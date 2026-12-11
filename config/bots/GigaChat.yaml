@@ -28,7 +28,6 @@ system_prompt: |
 mode: chat
 continuation_model: gpt-5.4-mini # Fast and cheap
 # No temperature: reasoning models accept only their default sampling
-thinking: adaptive # Used by Anthropic models only; OpenAI models reason by effort
 effort: medium # Sent as reasoning_effort to OpenAI reasoning models
 max_tokens: 8192 # Reasoning shares this budget with the reply
 

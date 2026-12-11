@@ -120,7 +120,7 @@ function service(options: {
     config: config(options.env),
     discord: options.discord,
     complete: options.complete,
-    botName: 'Chaude',
+    botName: 'GigaChat',
     now: options.now ?? (() => T0),
     random: options.random ?? (() => 0),
   })
@@ -169,8 +169,8 @@ describe('member outreach config', () => {
     expect(config({ OUTREACH_DAILY_LIMIT: '0' }).dailyLimit).toBe(0)
     expect(config({ OUTREACH_GAP_DAYS: '0' }).gapDays).toBe(0)
     expect(config()).toMatchObject({
-      questionModel: 'claude-sonnet-5-5',
-      replyModel: 'claude-haiku-5-5',
+      questionModel: 'gpt-5.4',
+      replyModel: 'gpt-5.4-mini',
       dailyLimit: 1,
       cooldownDays: 30,
       gapDays: 7,
@@ -265,11 +265,11 @@ describe('owner requests', () => {
     expect(sent).toEqual([
       {
         userId: memberId,
-        content: `${QUESTION}\n\n-# I'm Chaude, a bot. Replies here are shared with Owner. Reply "stop" and I won't message you again.`,
+        content: `${QUESTION}\n\n-# I'm GigaChat, a bot. Replies here are shared with Owner. Reply "stop" and I won't message you again.`,
       },
     ])
     const request = complete.mock.calls[0]![0]
-    expect(request).toMatchObject({ model: 'claude-sonnet-5-5', thinking: 'adaptive' })
+    expect(request).toMatchObject({ model: 'gpt-5.4' })
     expect(request.outputSchema).toMatchObject({ required: ['message'] })
     expect(JSON.stringify(request.messages)).toContain('how the indexer is going')
     expect(JSON.stringify(request.messages)).toContain('as your own question, without saying who wanted to know')
@@ -400,13 +400,13 @@ describe('owner requests by DM', () => {
     await deliver(outreach, dm('ask build how the indexer is going', ownerId))
 
     const reader = complete.mock.calls[0]![0]
-    expect(reader).toMatchObject({ model: 'claude-haiku-5-5' })
+    expect(reader).toMatchObject({ model: 'gpt-5.4-mini' })
     expect(reader.outputSchema).toMatchObject({ required: ['action', 'member', 'question', 'channel'] })
-    expect(complete.mock.calls[1]![0]).toMatchObject({ model: 'claude-sonnet-5-5' })
+    expect(complete.mock.calls[1]![0]).toMatchObject({ model: 'gpt-5.4' })
     expect(sent).toEqual([
       {
         userId: memberId,
-        content: `${QUESTION}\n\n-# I'm Chaude, a bot. Replies here are shared with Owner. Reply "stop" and I won't message you again.`,
+        content: `${QUESTION}\n\n-# I'm GigaChat, a bot. Replies here are shared with Owner. Reply "stop" and I won't message you again.`,
       },
       {
         userId: ownerId,
@@ -669,8 +669,8 @@ describe('replies to a question', () => {
       { userId: memberId, content: 'Nice! What was the hardest part?' },
     ])
     const replyRequest = complete.mock.calls[1]![0]
-    expect(replyRequest).toMatchObject({ model: 'claude-haiku-5-5', max_tokens: 1024 })
-    expect(replyRequest.thinking).toBeUndefined()
+    expect(replyRequest).toMatchObject({ model: 'gpt-5.4-mini', max_tokens: 1024 })
+    expect(replyRequest).not.toHaveProperty('thinking')
     expect(JSON.stringify(replyRequest.messages)).toContain('follow_up')
 
     await deliver(outreach, dm('The data migration.'))
@@ -867,7 +867,7 @@ describe('automatic questions', () => {
       },
     ])
     const request = complete.mock.calls[0]![0]
-    expect(request).toMatchObject({ model: 'claude-sonnet-5-5', thinking: 'adaptive' })
+    expect(request).toMatchObject({ model: 'gpt-5.4' })
     expect(request.outputSchema).toMatchObject({ required: ['ask', 'channel', 'topic', 'message'] })
     expect(JSON.stringify(request.messages)).toContain('[#dev, 2026-10-07] Working on the indexer')
     expect(JSON.stringify(request.messages)).toContain('in a public channel')

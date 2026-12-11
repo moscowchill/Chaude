@@ -1,13 +1,13 @@
 # MCP Configuration Guide
 
-Chapter3 supports multiple MCP (Model Context Protocol) servers, allowing the bot to use tools from different sources simultaneously.
+GigaChat supports multiple MCP (Model Context Protocol) servers, allowing the bot to use tools from different sources simultaneously.
 
 ## Configuration
 
 Add `mcpServers` to your bot config (`config/bots/{botname}.yaml`):
 
 ```yaml
-name: Claude  # Name used in LLM context
+name: GigaChat  # Name used in LLM context
 # ... other config ...
 
 toolsEnabled: true
@@ -159,7 +159,7 @@ mcpServers:
 
 **Channel Override** (pinned message in Discord):
 ```
-.config claude
+.config gigachat
 ---
 toolsEnabled: false
 ```
@@ -210,17 +210,17 @@ tail -f bot.log | grep -i "tool\|mcp"
 ### 4. Check Tool Cache
 
 ```bash
-ls -la tools/claude/*/
-cat tools/claude/*/2024-11-14-18.jsonl
+ls -la tools/GigaChat/*/
+cat tools/GigaChat/*/2024-11-14-18.jsonl
 ```
 
 ## Example: Full Configuration
 
 ```yaml
-name: Claude  # Name used in LLM context
+name: GigaChat  # Name used in LLM context
 
-mode: prefill
-continuationModel: claude-sonnet-4-5-20250929
+mode: chat
+continuationModel: gpt-5.4-mini
 temperature: 1.0
 maxTokens: 4096
 
@@ -302,7 +302,7 @@ Different channels can have different tool sets:
 
 **Pin in #dev channel:**
 ```
-.config claude
+.config gigachat
 ---
 mcpServers:
   - name: filesystem
@@ -312,7 +312,7 @@ mcpServers:
 
 **Pin in #github channel:**
 ```
-.config claude
+.config gigachat
 ---
 mcpServers:
   - name: github

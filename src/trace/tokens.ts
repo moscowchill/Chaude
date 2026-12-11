@@ -28,7 +28,7 @@ export function estimateBlockTokens(block: ContentBlock): number {
 
     case 'image':
       // Images are roughly 1000-2000 tokens depending on size
-      // Anthropic charges based on image dimensions
+      // Image tokens are estimated from the image dimensions
       // Rough estimate: 765 tokens for a typical image
       return 1000
 

@@ -134,7 +134,7 @@ describe('compaction source selection', () => {
     const selection = llmCalls.find(c => JSON.stringify(c.messages).includes('selected'))
     expect(selection).toMatchObject({ max_tokens: 1024 })
     expect(selection?.outputSchema).toMatchObject({ required: ['selected'] })
-    expect(selection?.thinking).toBeUndefined()
+    expect(selection).not.toHaveProperty('thinking')
     expect(JSON.stringify(injections)).toContain('summary number 1')
     expect(JSON.stringify(injections)).toContain('summary number 3')
     expect(JSON.stringify(injections)).not.toContain('summary number 5')
@@ -232,7 +232,7 @@ describe('notes consolidation', () => {
     expect(state.notes).toHaveLength(6)
   })
 
-  it('asks Claude Opus 5.5 with room for thinking and the full JSON', async () => {
+  it('asks gpt-5.4 with room for reasoning and the full JSON', async () => {
     const { context, llmCalls } = makeContext({
       pluginConfig: { consolidation_enabled: true, min_notes_to_consolidate: 5 },
       initialState: { notes: [...sixNotes], lastModifiedMessageId: null },
@@ -242,7 +242,7 @@ describe('notes consolidation', () => {
     await notesPlugin.onPostActivation!(context, makeActivationResult([]))
 
     expect(llmCalls).toHaveLength(1)
-    expect(llmCalls[0]).toMatchObject({ model: 'claude-opus-5-5', max_tokens: 32_000, effort: 'medium' })
+    expect(llmCalls[0]).toMatchObject({ model: 'gpt-5.4', max_tokens: 32_000, effort: 'medium' })
   })
 
   it('keeps originals when the reply was cut off at max_tokens, without parsing it', async () => {

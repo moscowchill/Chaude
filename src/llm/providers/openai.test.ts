@@ -27,7 +27,7 @@ afterEach(() => vi.unstubAllGlobals())
 describe('supportsReasoningEffort', () => {
   it('knows reasoning models', () => {
     for (const m of ['gpt-5.4-mini', 'gpt-5', 'gpt-6.1-sol', 'o3', 'o4-mini']) expect(supportsReasoningEffort(m)).toBe(true)
-    for (const m of ['gpt-4.1-mini', 'gpt-4o', 'claude-haiku-5-5', 'llama-3']) expect(supportsReasoningEffort(m)).toBe(false)
+    for (const m of ['gpt-4.1-mini', 'gpt-4o', 'gemini-2.5-flash', 'llama-3']) expect(supportsReasoningEffort(m)).toBe(false)
   })
 })
 

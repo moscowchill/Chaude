@@ -2,7 +2,7 @@
 
 ## Overview
 
-Add web search and fetch capabilities to Chaude via a new `brave-search` plugin that provides two tools:
+Add web search and fetch capabilities to GigaChat via a new `brave-search` plugin that provides two tools:
 - `web_search` - Search the web using Brave Search API
 - `web_fetch` - Fetch and extract readable content from URLs
 
