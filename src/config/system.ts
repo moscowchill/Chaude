@@ -136,6 +136,10 @@ export class ConfigSystem {
     const path = this.emsMode
       ? join(this.configBasePath, botName, 'config.yaml')
       : join(this.configBasePath, 'bots', `${botName}.yaml`)
+    if (!existsSync(path) && !this.warnedMissing.has(path)) {
+      this.warnedMissing.add(path)
+      logger.warn({ botName, path }, 'No bot config file for this bot name: running on shared defaults (set BOT_NAME?)')
+    }
     return this.loadYAMLFile(path)
   }
 
@@ -184,6 +188,8 @@ export class ConfigSystem {
       return {}
     }
   }
+
+  private warnedMissing = new Set<string>()
 
   private loadYAMLFile(path: string): Partial<BotConfig> {
     if (!existsSync(path)) {

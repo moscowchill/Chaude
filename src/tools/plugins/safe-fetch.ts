@@ -92,7 +92,7 @@ export async function fetchPublicPage(input: string, timeoutMs = 30_000): Promis
             headers: {
               Accept: 'text/html, text/plain, application/json',
               'Accept-Encoding': 'identity',
-              'User-Agent': 'Chaude/1.0'
+              'User-Agent': 'GigaChat/1.0'
             }
           },
           (res) => {

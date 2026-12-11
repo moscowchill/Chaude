@@ -1,4 +1,4 @@
-# Chaude - Discord Bot Framework
+# GigaChat - Discord Bot Framework
 
 A sophisticated Discord chat bot framework with multi-LLM support, MCP tool integration, and advanced context management.
 
@@ -51,7 +51,7 @@ API_PORT=3000
 
 ### 3. Create Bot Configuration
 
-Create `config/bots/your-bot-name.yaml` (see `config/bots/Chaude.yaml` for a full example):
+Create `config/bots/your-bot-name.yaml` (see `config/bots/GigaChat.yaml` for a full example):
 
 ```yaml
 name: MyBot  # Name used in LLM context
@@ -148,7 +148,7 @@ npm start
 
 ### Bot Configuration
 
-See `config/bots/Chaude.yaml` for a complete example. Key options:
+See `config/bots/GigaChat.yaml` for a complete example. Key options:
 
 ```yaml
 # Identity
@@ -356,7 +356,7 @@ npm test
 
 ### Membrane (LLM Abstraction Layer)
 
-Chaude uses [membrane](https://github.com/antra-tess/membrane) as its LLM abstraction layer. Membrane is installed as a git dependency and won't auto-update with regular `npm install`.
+GigaChat uses [membrane](https://github.com/antra-tess/membrane) as its LLM abstraction layer. Membrane is installed as a git dependency and won't auto-update with regular `npm install`.
 
 **To update membrane to the latest version:**
 
@@ -458,7 +458,7 @@ curl -X POST http://localhost:3000/api/messages/export \
 
 ## Acknowledgements
 
-Chaude is developed to be compatible and interoperable with the [chapter2](https://github.com/joysatisficer/chapter2). Many critical concepts, including the use of Discord as the single source of truth, supporting real-time configuration via pinned Discord messages and other, have been pioneered in chapter2 by [Janus](https://x.com/repligate) and [ampdot](https://x.com/amplifiedamp)/[joysatisficer](https://x.com/joysatisficer).
+GigaChat is developed to be compatible and interoperable with the [chapter2](https://github.com/joysatisficer/chapter2). Many critical concepts, including the use of Discord as the single source of truth, supporting real-time configuration via pinned Discord messages and other, have been pioneered in chapter2 by [Janus](https://x.com/repligate) and [ampdot](https://x.com/amplifiedamp)/[joysatisficer](https://x.com/joysatisficer).
 
 
 ## License

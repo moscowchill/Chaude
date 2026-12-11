@@ -16,7 +16,7 @@ npm test -- --run src/llm/membrane/adapter.test.ts  # Single test file
 
 ## Architecture
 
-Chaude is a Discord bot framework with multi-LLM support. The flow:
+GigaChat is a Discord bot framework with multi-LLM support. The flow:
 
 ```
 Discord Event → EventQueue → AgentLoop → ContextBuilder → LLMMiddleware → Provider → Discord Response
