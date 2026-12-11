@@ -186,7 +186,7 @@ export function processRequestForLogging(params: Record<string, unknown>): Recor
     processed.messages = processMessagesForLogging(params.messages as Record<string, unknown>[])
   }
 
-  // Process system (Anthropic-style)
+  // Process system (top-level system field)
   if (params.system) {
     processed.system = processSystemForLogging(params.system as string | unknown[] | undefined)
   }

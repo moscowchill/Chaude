@@ -40,7 +40,7 @@ interface NotesConfig {
    *  cooldown has elapsed - the exact-hour gate meant a bot with a few activations
    *  per day would essentially never consolidate. */
   consolidation_time?: string
-  consolidation_model?: string             // Model for consolidation (default: claude-opus-5-5)
+  consolidation_model?: string             // Model for consolidation (default: gpt-5.4)
   consolidation_cooldown_hours?: number    // Min hours between runs (default: 24)
   min_notes_to_consolidate?: number        // Min notes in a cabinet to trigger (default: 5)
 }
@@ -393,7 +393,7 @@ const plugin: ToolPlugin = {
     if (lastRun > 0 && (Date.now() - lastRun) / (1000 * 60 * 60) < cooldownHours) return
 
     const minNotes = config.min_notes_to_consolidate ?? 5
-    const model = config.consolidation_model || 'claude-opus-5-5'
+    const model = config.consolidation_model || 'gpt-5.4'
 
     // Group notes by cabinet
     const cabinets = new Map<string, Note[]>()
@@ -494,8 +494,8 @@ Aim to significantly reduce the note count while preserving all unique informati
 Respond with ONLY the JSON array, no other text.`
 
   try {
-    // The reply restates every note it keeps, and on Claude Opus 5.5 thinking shares the
-    // budget. At 4096 every production consolidation was cut off mid-JSON and failed.
+    // The reply restates every note it keeps, and on a reasoning model the reasoning shares
+    // the budget. At 4096 every production consolidation was cut off mid-JSON and failed.
     const response = await context.llmComplete({
       model,
       max_tokens: CONSOLIDATION_MAX_TOKENS,

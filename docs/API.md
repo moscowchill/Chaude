@@ -1,4 +1,4 @@
-# Chapter3 REST API
+# GigaChat REST API
 
 The bot includes an optional REST API for programmatic access to Discord conversation history and user information.
 

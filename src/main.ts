@@ -17,7 +17,6 @@ import { KnowledgeBase } from './knowledge/base.js'
 import { DailyBudget, type ModelPrice } from './llm/budget.js'
 import { memoryQueue } from './utils/atomic-state.js'
 import { LLMMiddleware } from './llm/middleware.js'
-import { AnthropicProvider } from './llm/providers/anthropic.js'
 import { OpenAIProvider } from './llm/providers/openai.js'
 import { OpenAICompletionsProvider } from './llm/providers/openai-completions.js'
 import { OpenAIImageProvider } from './llm/providers/openai-image.js'
@@ -32,7 +31,7 @@ async function main() {
     logger.info('Starting Chapter3 bot framework')
 
     // Support chapter2 EMS layout: EMS_PATH + BOT_NAME
-    // e.g., EMS_PATH=/opt/chapter2/ems BOT_NAME=StrangeSonnet4.5
+    // e.g., EMS_PATH=/opt/chapter2/ems BOT_NAME=GigaChat
     // This loads:
     //   - Shared config from <EMS_PATH>/config.yaml
     //   - Bot config from <EMS_PATH>/<BOT_NAME>/config.yaml
@@ -111,14 +110,6 @@ async function main() {
     for (const [vendorName, vendorConfig] of Object.entries(vendorConfigs)) {
       const config = vendorConfig.config ?? {}
 
-      // Anthropic provider
-      const anthropicKey = process.env.ANTHROPIC_API_KEY || config.anthropic_api_key
-      if (anthropicKey) {
-        const provider = new AnthropicProvider(anthropicKey)
-        llmMiddleware.registerProvider(provider, vendorName)
-        logger.info({ vendorName }, 'Registered Anthropic provider')
-      }
-
       // OpenAI-compatible provider (chat completions)
       const openaiKey = process.env.OPENAI_API_KEY || config.openai_api_key
       if (openaiKey) {
@@ -146,7 +137,7 @@ async function main() {
         logger.info({ vendorName, baseUrl }, 'Registered OpenAI Completions provider (base model)')
       }
 
-      // OpenRouter provider (supports prefill for compatible models like Claude)
+      // OpenRouter provider (supports prefill for models that allow it)
       const openrouterKey = process.env.OPENROUTER_API_KEY || config.openrouter_api_key
       if (openrouterKey) {
         const baseUrl = config.openrouter_base_url || 'https://openrouter.ai/api/v1'
@@ -169,8 +160,6 @@ async function main() {
         logger.info({ vendorName, baseUrl }, 'Registered OpenAI Image provider')
       }
     }
-
-    // TODO: Register other providers (Bedrock, Google)
 
     // Note: MCP servers are initialized on first bot activation
     // They are configured in bot config and can be overridden per-guild/channel
@@ -239,7 +228,6 @@ async function main() {
             temperature: request.temperature ?? 1,
             top_p: 1,
             effort: request.effort,
-            thinking: request.thinking,
             outputSchema: request.outputSchema,
           })
           return {

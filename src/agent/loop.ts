@@ -712,7 +712,7 @@ export class AgentLoop {
       return { status: 'allowed', transactionId: result.transactionId }
     }
 
-    // Bot not configured in Soma - Chaude adds ⚙️ reaction
+    // Bot not configured in Soma - GigaChat adds ⚙️ reaction
     // (Soma can't handle this since the bot isn't registered)
     if (result.reason === 'bot_not_configured') {
       logger.warn({
@@ -734,7 +734,7 @@ export class AgentLoop {
     }
 
     // Insufficient funds - Soma bot handles 💸 reaction and DM notification
-    // Chaude just silently blocks activation
+    // GigaChat just silently blocks activation
     logger.info({
       userId: triggeringUser.id,
       cost: result.cost,
@@ -817,12 +817,12 @@ export class AgentLoop {
   }
 
   /**
-   * Summarize oversized documents using a fast model (Haiku).
+   * Summarize oversized documents using a fast model (gpt-5.4-mini by default).
    * Results are cached by URL to avoid re-summarizing the same file.
    */
   private async summarizeOversizedDocuments(documents: CachedDocument[], config: BotConfig): Promise<void> {
     const SUMMARIZE_THRESHOLD = 30_000  // Only summarize docs exceeding this char count
-    const model = config.summarization_model || 'claude-haiku-5-5'
+    const model = config.summarization_model || 'gpt-5.4-mini'
 
     for (const doc of documents) {
       if (doc.text.length <= SUMMARIZE_THRESHOLD) continue
@@ -1478,7 +1478,6 @@ export class AgentLoop {
             temperature: request.temperature ?? 0.7,
             top_p: 1,
             effort: request.effort,
-            thinking: request.thinking,
             outputSchema: request.outputSchema,
           })
           // Extract text from content blocks
@@ -2194,7 +2193,7 @@ export class AgentLoop {
   }
   
   /**
-   * Execute with inline tool injection (Anthropic style)
+   * Execute with inline tool injection (XML tool calls in the completion text)
    * 
    * Instead of making separate LLM calls for each tool use, this method:
    * 1. Detects tool calls in the completion stream
@@ -2365,9 +2364,6 @@ export class AgentLoop {
             description: t.description,
             input_schema: t.inputSchema || { type: 'object', properties: {} },
           })),
-          // Same thinking setting as the first call: the assistant turn above carries its
-          // thinking blocks back unmodified, as the API requires for tool continuations
-          thinking: continuationRequest.config.thinking,
           effort: continuationRequest.config.effort,
         }
 
@@ -2484,8 +2480,8 @@ export class AgentLoop {
         }, 'Stopped on participant name inside function_calls, continuing to parse')
       }
       
-      // Try to parse Anthropic-style tool calls
-      const toolParse = this.toolSystem.parseAnthropicToolCalls(accumulatedOutput)
+      // Try to parse inline tool calls
+      const toolParse = this.toolSystem.parseInlineToolCalls(accumulatedOutput)
       
       if (!toolParse || toolParse.calls.length === 0) {
         // No tool calls - check if incomplete (still generating)
@@ -2914,7 +2910,7 @@ export class AgentLoop {
   /**
    * Build a continuation request with accumulated output as prefill
    * Also handles MCP tool result images - these need to be added as user turns
-   * since Anthropic only allows images in user messages.
+   * since chat APIs accept images only in user messages.
    */
   private buildInlineContinuationRequest(
     baseRequest: LLMRequest,
@@ -2926,7 +2922,7 @@ export class AgentLoop {
       return baseRequest
     }
     
-    // Trim trailing whitespace - Anthropic API rejects assistant prefill ending with whitespace
+    // Trim trailing whitespace - a prefill that ends in whitespace degrades the continuation
     const trimmedOutput = accumulatedOutput.trimEnd()
     
     // Clone the request

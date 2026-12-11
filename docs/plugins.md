@@ -156,10 +156,10 @@ tool_plugins: ['notes', 'brave-search']
 
 **Example bot interaction:**
 ```
-User: Can you look up the latest Claude Code MCP documentation?
-Bot: <web_search>{"query": "claude code mcp documentation"}</web_search>
-Bot: <web_fetch>{"url": "https://code.claude.com/docs/en/mcp"}</web_fetch>
-Bot: Here's what I found about MCP in Claude Code...
+User: Can you look up the latest MCP specification?
+Bot: <web_search>{"query": "model context protocol specification"}</web_search>
+Bot: <web_fetch>{"url": "https://modelcontextprotocol.io/specification"}</web_fetch>
+Bot: Here's what I found in the MCP specification...
 ```
 
 ---

@@ -38,7 +38,7 @@ interface CompactionConfig {
   enabled?: boolean
   threshold_percent?: number        // Trigger at this % of rolling_threshold (default: 80)
   threshold_characters?: number     // Also trigger if context exceeds this many chars (default: 0 = disabled)
-  summary_model?: string            // Model for summarization (default: claude-haiku-5-5)
+  summary_model?: string            // Model for summarization (default: gpt-5.4-mini)
   max_summaries?: number            // Max summaries to keep (default: 15)
   messages_per_summary?: number     // Messages to summarize at once (default: 25)
   // Selection options
@@ -53,11 +53,11 @@ const DEFAULT_CONFIG: Required<CompactionConfig> = {
   enabled: true,
   threshold_percent: 80,
   threshold_characters: 0,          // Disabled by default, set in config for safety net
-  summary_model: 'claude-haiku-5-5',
+  summary_model: 'gpt-5.4-mini',
   max_summaries: 15,
   messages_per_summary: 25,
   enable_selection: true,
-  selection_model: 'claude-haiku-5-5',
+  selection_model: 'gpt-5.4-mini',
   selection_threshold: 5,
   max_injections: 5,
   max_cabinet_selections: 3,
@@ -493,9 +493,9 @@ Always include cabinets about ongoing commitments or unresolved items if relevan
 Respond with the numbers of your picks as JSON, for example {"selected": [1, 3, 5]}.
 If none are relevant, respond {"selected": []}.`
 
-    // Structured output: free text let Claude Haiku 5.5 explain its choice in prose,
-    // with or without thinking, and the parser picked stray numbers out of it. The
-    // schema forces a list of numbers. The headroom is for a model that always thinks.
+    // Structured output: free text let the model explain its choice in prose, and the
+    // parser picked stray numbers out of it. The schema forces a list of numbers. The
+    // headroom is for a model that reasons before it answers.
     const response = await context.llmComplete({
       model,
       max_tokens: 1024,
@@ -693,7 +693,7 @@ Example response:
 
     const response = await context.llmComplete({
       model,
-      // Headroom: Claude Haiku 5.5 counts ~30% more tokens for the same text
+      // Headroom for tokenizers that count more tokens for the same text
       max_tokens: 1024,
       messages: [{ role: 'user', content: prompt }],
     })

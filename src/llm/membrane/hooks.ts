@@ -310,7 +310,7 @@ interface RequestContext {
 
 /**
  * Log request to file for debugging
- * Matches behavior of AnthropicProvider/OpenRouterProvider
+ * Matches behavior of OpenAIProvider/OpenRouterProvider
  */
 function logRequestToFile(params: unknown): string | undefined {
   try {

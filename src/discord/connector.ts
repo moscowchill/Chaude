@@ -1788,7 +1788,7 @@ export class DiscordConnector {
             // Use defaults
           }
           
-          // Anthropic resizes to max 1568x1568
+          // Estimate with images scaled to at most 1568x1568
           const maxDim = 1568
           if (width > maxDim || height > maxDim) {
             const scale = maxDim / Math.max(width, height)
@@ -1850,7 +1850,7 @@ export class DiscordConnector {
         logger.debug({ url }, 'Could not get image dimensions, using defaults')
       }
       
-      // Anthropic resizes to max 1568x1568 (maintaining aspect ratio)
+      // Estimate with images scaled to at most 1568x1568 (keeping aspect ratio)
       const maxDim = 1568
       if (width > maxDim || height > maxDim) {
         const scale = maxDim / Math.max(width, height)
@@ -1858,7 +1858,7 @@ export class DiscordConnector {
         height = Math.floor(height * scale)
       }
       
-      // Anthropic token formula: (width * height) / 750
+      // Token estimate: (width * height) / 750
       const tokenEstimate = Math.ceil((width * height) / 750)
 
       const cached: CachedImage = {

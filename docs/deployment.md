@@ -1,6 +1,6 @@
 # Production Deployment Guide
 
-This guide covers deploying Chapter3 bots to production, including the trace viewer.
+This guide covers deploying GigaChat bots to production, including the trace viewer.
 
 ## Directory Structure
 
@@ -94,7 +94,7 @@ Create `/etc/systemd/system/chapterx-botname.service`:
 
 ```ini
 [Unit]
-Description=Chapter3 Bot - BotName
+Description=GigaChat Bot - BotName
 After=network.target
 
 [Service]
@@ -144,7 +144,7 @@ Create `/etc/systemd/system/chapterx-traces.service`:
 
 ```ini
 [Unit]
-Description=Chapter3 Trace Viewer
+Description=GigaChat Trace Viewer
 After=network.target
 
 [Service]
@@ -189,16 +189,11 @@ server {
 ### Vendor Config (shared.yaml)
 
 ```yaml
-providers:
-  anthropic:
-    api_key: sk-ant-api03-xxx
-    
+vendors:
   openai:
-    api_key: sk-xxx
-    
-  openrouter:
-    api_key: sk-or-xxx
-    api_base: https://openrouter.ai/api/v1
+    # Uses the OPENAI_API_KEY env var
+    provides:
+      - "gpt-.*"
 ```
 
 ### Bot Config Example
@@ -209,11 +204,10 @@ name: MyBot  # Name used in LLM context
 # Use shared provider
 providers_config: ../shared.yaml  # Relative to this config file
 
-mode: prefill
-prefill_thinking: true
-continuation_model: claude-sonnet-4-5-20250929
-temperature: 1.0
-max_tokens: 4096
+mode: chat
+continuation_model: gpt-5.4-mini
+effort: medium
+max_tokens: 8192
 
 tool_plugins: ['config', 'notes']
 plugin_config:

@@ -2,7 +2,7 @@ import { pathToFileURL } from 'node:url'
 import { join } from 'node:path'
 import { KnowledgeBase } from './base.js'
 import { DailyBudget, type ModelPrice } from '../llm/budget.js'
-import { AnthropicProvider } from '../llm/providers/anthropic.js'
+import { OpenAIProvider } from '../llm/providers/openai.js'
 import { LLMMiddleware } from '../llm/middleware.js'
 
 // Run each model against the same questions; review answers using these criteria.
@@ -52,11 +52,11 @@ async function main(): Promise<void> {
   if (
     modelIndex < 0 ||
     !model ||
-    !process.env.ANTHROPIC_API_KEY ||
+    !process.env.OPENAI_API_KEY ||
     process.env.DAILY_BUDGET_USD === undefined
   ) {
     throw new Error(
-      'Supply --model, ANTHROPIC_API_KEY and DAILY_BUDGET_USD. Run separately from the bot process.'
+      'Supply --model, OPENAI_API_KEY and DAILY_BUDGET_USD. Run separately from the bot process.'
     )
   }
   const base = new KnowledgeBase(process.env.KNOWLEDGE_FILE || 'config/knowledge/myqrlwallet.json')
@@ -66,8 +66,10 @@ async function main(): Promise<void> {
     JSON.parse(process.env.LLM_PRICING_JSON || '{}') as Record<string, ModelPrice>
   )
   const llm = new LLMMiddleware(budget)
-  llm.registerProvider(new AnthropicProvider(process.env.ANTHROPIC_API_KEY))
-  llm.setVendorConfigs({ anthropic: { config: {}, provides: ['^claude-'] } })
+  llm.registerProvider(
+    new OpenAIProvider({ apiKey: process.env.OPENAI_API_KEY, baseUrl: 'https://api.openai.com/v1' })
+  )
+  llm.setVendorConfigs({ openai: { config: {}, provides: ['^gpt-'] } })
   for (const entry of evaluationCases) {
     const started = Date.now()
     const response = await llm.completeRaw({

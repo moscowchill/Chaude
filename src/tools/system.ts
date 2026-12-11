@@ -407,7 +407,7 @@ export class ToolSystem {
     return entries.map(e => e.call)
   }
 
-  // Anthropic-style XML tag constants (assembled to avoid triggering stop sequences)
+  // Inline tool XML tag constants (assembled to avoid triggering stop sequences)
   // Support both antml: prefixed and plain formats
   private static readonly FUNC_CALLS_OPEN_ANTML = '<' + 'antml:function_calls>'
   private static readonly FUNC_CALLS_CLOSE_ANTML = '</' + 'antml:function_calls>'
@@ -417,7 +417,7 @@ export class ToolSystem {
   private static readonly FUNC_RESULTS_CLOSE = '</' + 'function_results>'
 
   /**
-   * Parse Anthropic-style tool calls from completion text
+   * Parse inline XML tool calls from completion text
    * Supports both formats:
    *   [antml:function_calls] / [function_calls]
    *   [antml:invoke] / [invoke]
@@ -426,7 +426,7 @@ export class ToolSystem {
    * Returns the first complete function_calls block found, or null if none/incomplete.
    * Also returns the text before and after the block for continuation.
    */
-  parseAnthropicToolCalls(completion: string): {
+  parseInlineToolCalls(completion: string): {
     calls: ToolCall[],
     beforeText: string,
     afterText: string,
@@ -510,17 +510,17 @@ export class ToolSystem {
         originalCompletionText: completion,
       })
       
-      logger.debug({ toolName, input }, 'Parsed Anthropic-style tool call')
+      logger.debug({ toolName, input }, 'Parsed inline tool call')
     }
     
     return { calls, beforeText, afterText, fullMatch }
   }
 
   /**
-   * Format tool result for injection into completion (Anthropic style)
+   * Format tool result for injection into completion (inline XML)
    */
   formatToolResultForInjection(_toolName: string, result: string): string {
-    // No trailing whitespace - Anthropic API rejects it for assistant prefill
+    // No trailing whitespace: a prefill that ends in whitespace degrades the continuation
     return '\n\n' + ToolSystem.FUNC_RESULTS_OPEN + '\n' + result + '\n' + ToolSystem.FUNC_RESULTS_CLOSE
   }
 

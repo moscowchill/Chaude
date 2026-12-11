@@ -3,7 +3,7 @@
  * 
  * Standard OpenAI chat completions API - supports chat mode only.
  * Does NOT support prefill (OpenAI doesn't allow partial assistant messages).
- * Supports images (converts from Anthropic format to OpenAI's image_url format).
+ * Supports images (converts internal base64 image blocks to OpenAI's image_url format).
  * 
  * For prefill support, consider:
  * - OpenRouter provider (uses `prompt` param on chat endpoint)
@@ -86,7 +86,7 @@ export function supportsStructuredOutputs(model: string): boolean {
 type OpenAIMessageOut = Record<string, unknown>
 
 /**
- * Convert provider messages to Chat Completions messages. Anthropic-style
+ * Convert provider messages to Chat Completions messages. Internal
  * tool_use blocks become an assistant message's tool_calls, and each
  * tool_result block becomes its own role "tool" message, in order.
  */
@@ -218,7 +218,7 @@ export class OpenAIProvider implements LLMProvider {
       temperature: reasoning ? undefined : request.temperature,
     }
 
-    // Map the bot's effort setting; Anthropic's xhigh and max become OpenAI's high.
+    // Map the bot's effort setting to reasoning_effort; xhigh and max are sent as high.
     // Chat Completions refuses function tools together with reasoning on gpt-5.4 models
     // ("use /v1/responses or set reasoning_effort to 'none'"), so tool requests reason none.
     const hasTools = !!(request.tools && request.tools.length > 0)
@@ -423,7 +423,7 @@ export class OpenAIProvider implements LLMProvider {
   /**
    * Transform content blocks from internal format to OpenAI format
    * - String content passes through as-is
-   * - Array content has image blocks converted from Anthropic format to OpenAI format
+   * - Array content has internal image blocks converted to OpenAI format
    */
   private transformContent(content: string | ContentBlockInput[]): string | Record<string, unknown>[] {
     // String content passes through
@@ -438,8 +438,8 @@ export class OpenAIProvider implements LLMProvider {
       }
 
       if (block.type === 'image') {
-        // Transform from Anthropic format to OpenAI format
-        // Anthropic: { type: 'image', source: { type: 'base64', data: '...', media_type: 'image/jpeg' } }
+        // Transform the internal image block to OpenAI format
+        // Internal: { type: 'image', source: { type: 'base64', data: '...', media_type: 'image/jpeg' } }
         // OpenAI: { type: 'image_url', image_url: { url: 'data:image/jpeg;base64,...' } }
         const mediaType = block.source?.media_type || 'image/jpeg'
         const data = block.source?.data || ''

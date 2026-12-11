@@ -19,11 +19,11 @@
 
 import { writeFileSync, mkdirSync, existsSync } from 'fs'
 import { join } from 'path'
-import { LLMProvider, ProviderRequest, AnthropicContentBlock } from '../middleware.js'
+import { LLMProvider, ProviderRequest, ContentBlockPayload } from '../middleware.js'
 import { LLMCompletion, ContentBlock, LLMError } from '../../types.js'
 
-// Message content type - can be string or array of content blocks (using AnthropicContentBlock for compatibility with ProviderMessage)
-type MessageContent = string | AnthropicContentBlock[]
+// Message content type - can be string or array of content blocks (ContentBlockPayload, as in ProviderMessage)
+type MessageContent = string | ContentBlockPayload[]
 
 // OpenAI Completions API request body
 interface OpenAICompletionsRequestBody {
@@ -277,7 +277,7 @@ export class OpenAICompletionsProvider implements LLMProvider {
 
     if (Array.isArray(content)) {
       return content
-        .filter((block): block is AnthropicContentBlock & { type: 'text'; text: string } =>
+        .filter((block): block is ContentBlockPayload & { type: 'text'; text: string } =>
           block.type === 'text' && typeof block.text === 'string'
         )
         .map(block => block.text)

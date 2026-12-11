@@ -1,11 +1,11 @@
 # GigaChat - Discord Bot Framework
 
-A sophisticated Discord chat bot framework with multi-LLM support, MCP tool integration, and advanced context management.
+A Discord chat bot on OpenAI models (gpt-5.4-mini for chat, gpt-5.4 for note merging) with MCP tool integration and advanced context management.
 
 ## Features
 
 - **Multi-Participant Context**: Honest representation of Discord conversations
-- **Multiple LLM Providers**: Anthropic, AWS Bedrock, OpenAI-compatible, Google Gemini
+- **OpenAI Models**: Chat Completions with gpt-5.4-mini and gpt-5.4; OpenRouter and OpenAI-compatible endpoints are optional
 - **Prefill & Chat Modes**: Full support for both conversation modes
 - **MCP Tool Integration**: Native Model Context Protocol support
 - **Smart Context Compaction**: Auto-summarizes old messages to preserve context while reducing tokens
@@ -36,11 +36,7 @@ Edit `.env` with your values:
 ```bash
 # Required
 DISCORD_TOKEN=your-discord-bot-token
-ANTHROPIC_API_KEY=sk-ant-api03-...
-
-# Optional - other providers
-OPENAI_API_KEY=sk-...
-OPENROUTER_API_KEY=sk-or-...
+OPENAI_API_KEY=your-openai-api-key
 
 # Optional - enable REST API
 API_BEARER_TOKEN=your-secure-token  # Generate with: openssl rand -hex 32
@@ -57,10 +53,9 @@ Create `config/bots/your-bot-name.yaml` (see `config/bots/GigaChat.yaml` for a f
 name: MyBot  # Name used in LLM context
 
 mode: chat
-continuation_model: claude-haiku-5-5
-thinking: adaptive  # Optional: Anthropic API thinking (adaptive | disabled)
-effort: medium      # Optional: low | medium | high | xhigh | max
-max_tokens: 8192    # Thinking shares this budget with the reply
+continuation_model: gpt-5.4-mini
+effort: medium      # Optional: sent as reasoning_effort (low | medium | high; xhigh and max are sent as high)
+max_tokens: 8192    # Reasoning shares this budget with the reply
 
 recency_window_messages: 400
 recency_window_characters: 100000
@@ -77,43 +72,18 @@ reply_on_random: 50  # 1 in 50 chance to randomly reply
 
 ### 4. Configure Vendor
 
-Create `config/shared.yaml` to declare which models each vendor provides. API keys are read from environment variables (set in `.env`).
+Copy `config/shared.yaml.example` to `config/shared.yaml`. It declares which models each vendor provides; the API key is read from `OPENAI_API_KEY` in `.env`:
 
-**Anthropic** (uses `ANTHROPIC_API_KEY`):
-```yaml
-vendors:
-  anthropic:
-    provides:
-      - "claude-haiku-5-*"
-      - "claude-sonnet-5-*"
-      - "claude-opus-5-*"
-      - "claude-haiku-4-5-*"
-      - "claude-3-5-sonnet-*"
-      - "claude-sonnet-4-*"
-      - "claude-opus-4-*"
-```
-
-**OpenAI** (uses `OPENAI_API_KEY`):
 ```yaml
 vendors:
   openai:
     provides:
-      - "gpt-4o*"
-      - "gpt-4-turbo*"
+      - "gpt-.*"
 ```
 
-**OpenRouter** (uses `OPENROUTER_API_KEY`):
-```yaml
-vendors:
-  openrouter:
-    provides:
-      - "anthropic/claude-3-opus"
-      - "openai/gpt-4-turbo"
-```
-
-**Notes on OpenAI provider:**
-- Only supports `mode: chat` (not prefill - OpenAI doesn't allow partial assistant messages)
-- Images not yet supported (different format from Anthropic)
+**Notes on the OpenAI provider:**
+- Supports `mode: chat` only: OpenAI does not accept a partial assistant message as a prefill
+- Images are sent as `image_url` content parts
 
 ### 5. Run
 
@@ -156,10 +126,9 @@ name: BotName  # Name used in LLM context (prefill labels, stop sequences)
 
 # Model
 mode: chat  # or 'prefill' for base models
-continuation_model: claude-haiku-5-5
-temperature: 0.7  # Only for models that take it: Claude Haiku 5.5 and other current models accept only their default sampling, and Chaude leaves it out for them
-thinking: adaptive  # Anthropic API thinking: adaptive | disabled (unset: Claude Haiku 5.5 runs with thinking off)
-effort: medium  # Anthropic output_config.effort: low | medium | high | xhigh | max
+continuation_model: gpt-5.4-mini
+temperature: 0.7  # Only for models that take it: reasoning models such as gpt-5.4-mini accept only their default sampling, and GigaChat leaves it out for them
+effort: medium  # Sent as reasoning_effort: low | medium | high (xhigh and max are sent as high)
 max_tokens: 8192
 
 # Context
@@ -204,14 +173,14 @@ system_prompt: |
   - API changes and migrations
   - Security issues and fixes
 
-  Be concise in your notes. Use clear titles like "claude-code v1.2 - new MCP support".
+  Be concise in your notes. Use clear titles like "discord.js v14.16 - new poll support".
 
   You can also search the web when needed:
   - web_search: Search for documentation, release notes, or current information
   - web_fetch: Read the content of a specific URL
 
 mode: chat
-continuation_model: claude-haiku-5-5
+continuation_model: gpt-5.4-mini
 max_tokens: 8192
 tool_plugins: ['notes', 'brave-search']
 reply_on_random: 50
@@ -223,7 +192,7 @@ The compaction plugin automatically summarizes older messages to preserve contex
 
 **How it works:**
 1. After each activation, checks if context is approaching the rolling threshold
-2. Summarizes the oldest ~25 messages using a fast model (Haiku 4.5)
+2. Summarizes the oldest ~25 messages using a fast model (gpt-5.4-mini)
 3. Extracts topic keywords for future intelligent retrieval
 4. Injects summaries at the start of context on subsequent activations
 
@@ -235,7 +204,7 @@ plugin_config:
   compaction:
     enabled: true
     threshold_percent: 80           # Trigger at 80% of rolling_threshold
-    summary_model: claude-haiku-5-5  # Fast/cheap model for summaries
+    summary_model: gpt-5.4-mini     # Fast/cheap model for summaries
     max_summaries: 15               # Keep at most 15 summaries
     messages_per_summary: 25        # Summarize in blocks of 25 messages
 ```
@@ -252,18 +221,20 @@ plugin_config:
     inject_into_context: false  # Let compaction handle injection
   compaction:
     enable_selection: true
-    selection_model: claude-haiku-5-5
+    selection_model: gpt-5.4-mini
     selection_threshold: 5      # Only select if >5 sources
     max_injections: 5           # Inject at most 5 relevant sources
 ```
 
-**Best practice:** Use a stronger model (Sonnet 5.5) for main responses and a fast model (Haiku 5.5) for background work:
+**Best practice:** Use a fast model (gpt-5.4-mini) for replies and background work, and the larger gpt-5.4 for careful note merging:
 ```yaml
-continuation_model: claude-sonnet-5-5  # Main responses
+continuation_model: gpt-5.4-mini  # Main responses
 plugin_config:
+  notes:
+    consolidation_model: gpt-5.4  # Note merging
   compaction:
-    summary_model: claude-haiku-5-5   # Summarization
-    selection_model: claude-haiku-5-5 # Topic selection
+    summary_model: gpt-5.4-mini   # Summarization
+    selection_model: gpt-5.4-mini # Topic selection
 ```
 
 ### Discord Commands
@@ -383,7 +354,7 @@ git ls-remote https://github.com/antra-tess/membrane.git refs/heads/main | cut -
 - Node.js 20+
 - TypeScript 5.3+
 - Discord bot token (`DISCORD_TOKEN` in `.env`)
-- LLM API keys (`ANTHROPIC_API_KEY`, etc. in `.env`)
+- OpenAI API key (`OPENAI_API_KEY` in `.env`)
 
 ## Automatic welcomes
 
@@ -395,10 +366,10 @@ Set `WELCOME_GUILD_ID` and `WELCOME_CHANNEL_ID` in `.env`, then enable Server Me
 
 Set `OUTREACH_GUILD_ID` (the server) and `OUTREACH_OWNER_ID` (the owner's Discord user ID) in `.env`, and add `outreach` to the bot's `tool_plugins`. The bot then does three things:
 
-- **Questions on request.** "@bot ask @member how the indexer is going" has the bot DM that member a question written by `OUTREACH_QUESTION_MODEL` (default `claude-sonnet-5-5`). The `ask_member` tool reads the author of the triggering message from Discord, so only the owner can use it. The limit is 10 requests a day.
+- **Questions on request.** "@bot ask @member how the indexer is going" has the bot DM that member a question written by `OUTREACH_QUESTION_MODEL` (default `gpt-5.4`). The `ask_member` tool reads the author of the triggering message from Discord, so only the owner can use it. The limit is 10 requests a day.
 - **Requests by DM.** The owner can also DM the bot, for example "ask nova how the release went", or add "in #general". The reply model reads the request, and the bot finds the member from a loose name (username, display name, or the start or part of either) when the name directly follows "ask"; in any other phrasing it needs an exact username or display name. When several members match, it lists them and asks for the exact username. It posts in a channel only when the owner wrote "in #channel", and then mentions only that member, who must be able to see the channel; the answer stays there. Otherwise it asks by DM. The bot confirms each request to the owner by DM with the text it sent.
 - **Questions of its own.** One every `OUTREACH_GAP_DAYS` days across the whole server (default 7, so one a week, counted in UTC days; `0` removes the gap), at a random time between 09:00 and 17:00 UTC. `OUTREACH_DAILY_LIMIT` (default 1; `0` turns them off) allows more than one a day only with the gap at `0`. The owner's own requests are outside the gap. The bot picks a member with at least 5 messages in the last 14 days in channels everyone can read, has the question model write one work-related question from those messages, and posts it as a conversation starter in the public channel where the member talked about it, with a mention. The owner gets a DM saying who was asked, where and what; the answer stays in the channel. The same member is asked again after `OUTREACH_COOLDOWN_DAYS` (default 30) at the earliest.
-- **Answers to the owner.** Every answer goes to the owner by DM. `OUTREACH_REPLY_MODEL` (default `claude-haiku-5-5`) answers the member with a thank-you or one follow-up question at most, and the conversation closes after that. Later messages from the member still reach the owner for a week.
+- **Answers to the owner.** Every answer goes to the owner by DM. `OUTREACH_REPLY_MODEL` (default `gpt-5.4-mini`) answers the member with a thank-you or one follow-up question at most, and the conversation closes after that. Later messages from the member still reach the owner for a week.
 
 Questions read as the bot's own. A DM question ends with a small note that a bot sent it and that replies are shared with the owner, since those private replies are forwarded; a question asked in a channel carries no note. A member who says "stop", by DM or in reply to a question in a channel, is never asked again. Announcement channels never get automatic questions. A drafted question with a link, invite or ping is dropped. Direct messages never reach the conversation loop: the owner's go to the request reader above, and anyone else who DMs the bot gets one pointer back to the server a day.
 
@@ -518,10 +489,10 @@ and survive restarts. Keep that directory persistent and use one bot process per
 ledger. The ledger starts accounting when enabled; it is independent of any
 other software using the API account.
 
-The metered route currently supports direct Anthropic models with verified
+The metered route supports OpenAI models called on api.openai.com with verified
 pricing and token counting. The counter reserves input with padding, the
 highest input/cache price, and maximum output. Successful calls settle against
-reported usage; cache writes use the conservative one-hour rate. Ambiguous
+reported usage; cached input is charged at the cache-read rate. Ambiguous
 failures and missing usage keep their reservation. Explicit rejected requests
 release it. These conservative totals can exceed the provider's eventual bill.
 They exclude taxes and external services such as Brave Search.
@@ -529,7 +500,7 @@ They exclude taxes and external services such as Brave Search.
 Unsupported models and membrane/shadow routes fail closed while budgeting is
 enabled. Add verified model rates through host-only `LLM_PRICING_JSON`, an object
 mapping exact model IDs to `input`, `output`, `cacheWrite` and `cacheRead` prices
-in USD per million tokens. Check [Anthropic pricing](https://platform.claude.com/docs/en/about-claude/pricing)
+in USD per million tokens. Check [OpenAI pricing](https://developers.openai.com/api/docs/pricing)
 before changing models. Auth, billing and validation failures are surfaced
 immediately; transient failures have bounded retries and respect Retry-After.
 

@@ -3,37 +3,7 @@
 # Rename to shared.yaml
 
 vendors:
-  anthropic:
-    # Uses ANTHROPIC_API_KEY env var
+  openai:
+    # Uses OPENAI_API_KEY env var
     provides:
-      - "claude-3-5-sonnet-20241022"
-      - "claude-3-opus-20240229"
-      - "claude-3-5-haiku-20241022"
-
-  # aws-bedrock:
-  #   # Uses AWS_ACCESS_KEY_ID, AWS_SECRET_ACCESS_KEY, AWS_REGION env vars
-  #   provides:
-  #     - "anthropic\\.claude.*"
-
-  # openai:
-  #   # Uses OPENAI_API_KEY env var
-  #   provides:
-  #     - "gpt-4.*"
-  #     - "gpt-5.*"
-  #     - "o1-.*"
-  #     - "o3-.*"
-
-  # openrouter:
-  #   # Uses OPENROUTER_API_KEY env var
-  #   provides:
-  #     - "anthropic/claude-3-opus"
-  #     - "openai/gpt-4-turbo"
-  #     - "meta-llama/llama-3.*"
-
-  # OpenAI-compatible endpoint (local inference, vLLM, Ollama, etc.)
-  # local-inference:
-  #   config:
-  #     openai_compatible_base_url: "http://localhost:11434/v1"
-  #   provides:
-  #     - "local:llama3.*"
-  #     - "local:mistral.*"
+      - "gpt-.*"

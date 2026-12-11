@@ -5,9 +5,9 @@ Discord connection is managed asynchronously outside of the agent loop. Relevant
 
 Agents perform LLM requests at most once per iteration, unless tool use is detected. Some iterations dont result in an LLM requests (for example when a bot was not mentioned or replied to).
 
-The LLM calls are performed by custom-developed middleware that abstracts the specifics of LLM providers. The main providers supported are: Anthropic API, Anthropic API via Bedrock, OpenAI-compatible API with possibility of custom fields and Google API.
+The LLM calls are performed by custom-developed middleware that abstracts the specifics of LLM providers. GigaChat runs on the OpenAI Chat Completions API (gpt-5.4-mini for chat, gpt-5.4 for note merging). OpenRouter and other OpenAI-compatible APIs are supported as optional vendors.
 
-The most common use case is via Anthropic and Bedrock APIs. For either there are two modes, chat and prefill. Prefill is used more commonly. Chat mode is straighfforward. 
+There are two modes, chat and prefill. GigaChat uses chat mode, since OpenAI chat models do not accept an assistant prefill. Prefill mode serves base models through OpenAI-compatible completion endpoints.
 
 ### Error handling
 
@@ -20,11 +20,11 @@ There is a system message: `The system is in CLI simulation mode.`, followed by 
 ```
 User1: Hello
 
-Claude: Hi, how are you?
+GigaChat: Hi, how are you?
 
 User1: Very good.
 
-Claude:
+GigaChat:
 ```
 
 Note that the last content of prefill is the name of the bot followed by the colon message. This causes the model to complete the generation as a message from that bot.
@@ -127,7 +127,7 @@ The agent loop includes an MCP client. If a tool use is detected in the output, 
 
 ### Glossary
 
-**Inner name**: Each bot has a Discord nickname and name provided through the Discord API, but also has a name configured in its YAML config. The inner name is how the bot's name is rendered in the LLM context (e.g., in the "Claude:" prefix for prefill mode).
+**Inner name**: Each bot has a Discord nickname and name provided through the Discord API, but also has a name configured in its YAML config. The inner name is how the bot's name is rendered in the LLM context (e.g., in the "GigaChat:" prefix for prefill mode).
 
 **Effective context**: The complete context assembled for an LLM request, including all messages from Discord history, tool use from JSONL files, and any ephemeral messages, after applying all transformations like history commands and rolling context truncation.
 

@@ -47,7 +47,7 @@ export class MembraneProvider implements LLMProvider {
   private membrane: Membrane;
   private assistantName: string;
   
-  constructor(membrane: Membrane, assistantName: string = 'Claude') {
+  constructor(membrane: Membrane, assistantName: string = 'GigaChat') {
     this.membrane = membrane;
     this.assistantName = assistantName;
   }
@@ -266,7 +266,7 @@ export class MembraneProvider implements LLMProvider {
       return systemMessage.content;
     }
     
-    // Handle array content (Anthropic system format)
+    // Handle array content (system prompt as content blocks)
     if (Array.isArray(systemMessage.content)) {
       return systemMessage.content
         .filter((b: { type: string }): b is { type: 'text'; text: string } => b.type === 'text')

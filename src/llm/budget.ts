@@ -18,30 +18,10 @@ export interface ModelPrice extends RateCard {
   longPrompt?: RateCard & { overTokens: number }
 }
 const RATE_KEYS = ['input', 'output', 'cacheWrite', 'cacheRead'] as const
-// USD per million tokens. Anthropic entries checked against Anthropic pricing on 2026-10-07.
-// Cache writes use the conservative one-hour rate.
+// USD per million tokens, standard tier, checked against developers.openai.com/api/docs/pricing
+// on 2026-12-11. OpenAI has no cache-write premium; cached input is the cache-read rate. The
+// dated ids are what the API reports as the answering model.
 const PRICES: Record<string, ModelPrice> = {
-  'claude-haiku-5-5': {
-    input: 0.1,
-    output: 0.5,
-    cacheWrite: 0.2,
-    cacheRead: 0.01,
-    longPrompt: { overTokens: 100_000, input: 0.5, output: 2.5, cacheWrite: 1, cacheRead: 0.05 }
-  },
-  'claude-haiku-4-5-20251001': { input: 1, output: 5, cacheWrite: 2, cacheRead: 0.1 },
-  'claude-haiku-4-5': { input: 1, output: 5, cacheWrite: 2, cacheRead: 0.1 },
-  'claude-opus-5-5': { input: 4, output: 20, cacheWrite: 8, cacheRead: 0.2 },
-  // Opus 4.8 and 4.7 can answer an Opus 5.5 request through the server-side fallback
-  'claude-opus-4-8': { input: 5, output: 25, cacheWrite: 10, cacheRead: 0.5 },
-  'claude-opus-4-7': { input: 5, output: 25, cacheWrite: 10, cacheRead: 0.5 },
-  'claude-opus-4-6': { input: 5, output: 25, cacheWrite: 10, cacheRead: 0.5 },
-  // The pricing page lists Sonnet 5.5 cache reads at $0.20 in its table and $0.10 in its
-  // caching section; the guard reserves the higher figure
-  'claude-sonnet-5-5': { input: 2, output: 10, cacheWrite: 4, cacheRead: 0.2 },
-  'claude-sonnet-4-6': { input: 3, output: 15, cacheWrite: 6, cacheRead: 0.3 },
-  // OpenAI, standard tier, checked against developers.openai.com/api/docs/pricing on 2026-12-11.
-  // OpenAI has no cache-write premium; cached input is the cache-read rate. The dated ids are
-  // what the API reports as the answering model.
   'gpt-5.4-mini': { input: 0.75, output: 4.5, cacheWrite: 0.75, cacheRead: 0.075 },
   'gpt-5.4-mini-2026-03-17': { input: 0.75, output: 4.5, cacheWrite: 0.75, cacheRead: 0.075 },
   'gpt-5.4-nano': { input: 0.2, output: 1.25, cacheWrite: 0.2, cacheRead: 0.02 },
@@ -161,8 +141,7 @@ export class DailyBudget {
 
   async complete(provider: LLMProvider, request: ProviderRequest): Promise<LLMCompletion> {
     const price = Object.hasOwn(this.prices, request.model) ? this.prices[request.model] : undefined
-    const listPriced = provider.name === 'anthropic' || provider.listPriced === true
-    if (!listPriced || !provider.countInputTokens || !price) {
+    if (provider.listPriced !== true || !provider.countInputTokens || !price) {
       throw new BudgetError('This model needs verified pricing and token counting before use.')
     }
     if (!Number.isSafeInteger(request.max_tokens) || request.max_tokens <= 0)

@@ -1,7 +1,7 @@
 {
   "name": "chapter3",
   "version": "0.1.0",
-  "description": "Discord chat bot framework with multi-LLM support and MCP integration",
+  "description": "GigaChat: a Discord bot on OpenAI models with MCP tool integration",
   "type": "module",
   "main": "dist/main.js",
   "scripts": {
@@ -19,14 +19,12 @@
     "bot",
     "llm",
     "mcp",
-    "anthropic"
+    "openai"
   ],
   "author": "",
   "license": "MIT",
   "dependencies": {
     "@animalabs/membrane": "^0.1.0",
-    "@anthropic-ai/sdk": "^0.132.0",
-    "@aws-sdk/client-bedrock-runtime": "^3.709.0",
     "@google/generative-ai": "^0.21.0",
     "@modelcontextprotocol/sdk": "^1.0.4",
     "@mozilla/readability": "^0.6.0",

@@ -8,11 +8,11 @@
  * import { createMembrane, MembraneProvider } from './llm/membrane';
  * 
  * const membrane = createMembrane({
- *   anthropicApiKey: process.env.ANTHROPIC_API_KEY,
- *   assistantName: 'Claude',
+ *   openaiApiKey: process.env.OPENAI_API_KEY,
+ *   assistantName: 'GigaChat',
  * });
  * 
- * const provider = new MembraneProvider(membrane, 'Claude');
+ * const provider = new MembraneProvider(membrane, 'GigaChat');
  * const result = await provider.completeFromLLMRequest(request);
  * ```
  */

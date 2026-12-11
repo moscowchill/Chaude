@@ -16,7 +16,7 @@ npm test -- --run src/llm/membrane/adapter.test.ts  # Single test file
 
 ## Architecture
 
-GigaChat is a Discord bot framework with multi-LLM support. The flow:
+GigaChat is a Discord bot on OpenAI models (Chat Completions: gpt-5.4-mini for chat, gpt-5.4 for note merging). The flow:
 
 ```
 Discord Event → EventQueue → AgentLoop → ContextBuilder → LLMMiddleware → Provider → Discord Response
@@ -65,14 +65,14 @@ State scopes: `global`, `channel`, `epic` (event-sourced with rollback)
 ## Configuration
 
 Bot configs in `config/bots/{bot-name}.yaml`. Key settings:
-- `mode`: `prefill` (base models) or `chat` (API models like Claude)
+- `mode`: `prefill` (base models) or `chat` (API models like gpt-5.4-mini)
 - `continuation_model`: Model name to use
 - `recency_window_messages`/`recency_window_characters`: Context limits
 - `rolling_threshold`: Messages before context rolls
 - `tool_plugins`: Array of plugin names to load
 - `reply_on_random`: N for 1/N random reply chance (0 to disable)
 
-Vendor configs in `config/shared.yaml` declare which models each vendor provides. API keys come from env vars (`ANTHROPIC_API_KEY`, `OPENAI_API_KEY`, etc.).
+Vendor configs in `config/shared.yaml` declare which models each vendor provides. The API key comes from the `OPENAI_API_KEY` env var.
 
 ## Debugging
 
