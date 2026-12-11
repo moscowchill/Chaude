@@ -52,8 +52,100 @@ interface OpenAIChatResponse {
   usage?: {
     prompt_tokens?: number
     completion_tokens?: number
+    prompt_tokens_details?: { cached_tokens?: number }
   }
   model?: string
+}
+
+/**
+ * Whether the model takes reasoning_effort (gpt-5 and later, the o-series).
+ * Those models also refuse temperature and stop sequences.
+ */
+export function supportsReasoningEffort(model: string): boolean {
+  const m = model.toLowerCase()
+  if (/^o[134](-|$)/.test(m)) return true
+  const match = /^gpt-(\d+)/.exec(m)
+  return !!match && Number(match[1]) >= 5
+}
+
+type OpenAIMessageOut = Record<string, unknown>
+
+/**
+ * Convert provider messages to Chat Completions messages. Anthropic-style
+ * tool_use blocks become an assistant message's tool_calls, and each
+ * tool_result block becomes its own role "tool" message, in order.
+ */
+export function toOpenAIMessages(
+  messages: ProviderRequest['messages'],
+  transform: (content: string | ContentBlockInput[]) => string | Record<string, unknown>[]
+): OpenAIMessageOut[] {
+  const out: OpenAIMessageOut[] = []
+  for (const m of messages) {
+    if (typeof m.content === 'string') {
+      out.push({ role: m.role, content: m.content })
+      continue
+    }
+    const blocks = m.content as unknown as Array<Record<string, unknown>>
+    if (m.role === 'assistant') {
+      const toolUses = blocks.filter((b) => b.type === 'tool_use')
+      const textParts = blocks.filter((b) => b.type === 'text').map((b) => String(b.text ?? ''))
+      const msg: OpenAIMessageOut = { role: 'assistant', content: textParts.join('') || null }
+      if (toolUses.length > 0) {
+        msg.tool_calls = toolUses.map((b) => ({
+          id: String(b.id),
+          type: 'function',
+          function: { name: String(b.name), arguments: JSON.stringify(b.input ?? {}) },
+        }))
+      }
+      out.push(msg)
+      continue
+    }
+    const results = blocks.filter((b) => b.type === 'tool_result')
+    for (const r of results) {
+      const content = r.content
+      const text = typeof content === 'string'
+        ? content
+        : Array.isArray(content)
+          ? content.map((c: Record<string, unknown>) => (c.type === 'text' ? String(c.text ?? '') : '')).join('')
+          : ''
+      out.push({
+        role: 'tool',
+        tool_call_id: String(r.tool_use_id ?? r.toolUseId ?? ''),
+        content: r.is_error ? `Error: ${text}` : text,
+      })
+    }
+    const rest = blocks.filter((b) => b.type !== 'tool_result')
+    if (rest.length > 0 || results.length === 0) {
+      out.push({ role: m.role, content: transform(rest as unknown as ContentBlockInput[]) })
+    }
+  }
+  return out
+}
+
+/** Rough tokens for an image, on the high side of OpenAI's tile pricing */
+const IMAGE_TOKEN_ESTIMATE = 2000
+
+/**
+ * Conservative input-token estimate for the spending guard (OpenAI has no
+ * free counting call for Chat Completions). Text is counted at 3 characters
+ * per token, which overestimates English; images at a fixed allowance.
+ */
+export function estimateInputTokens(request: ProviderRequest): number {
+  let chars = 0
+  let images = 0
+  for (const m of request.messages) {
+    if (typeof m.content === 'string') {
+      chars += m.content.length
+      continue
+    }
+    for (const b of m.content as unknown as Array<Record<string, unknown>>) {
+      if (b.type === 'image') images++
+      else chars += JSON.stringify(b).length
+    }
+  }
+  if (request.tools) chars += JSON.stringify(request.tools).length
+  if (request.outputSchema) chars += JSON.stringify(request.outputSchema).length
+  return Math.ceil(chars / 3) + images * IMAGE_TOKEN_ESTIMATE + 16 * request.messages.length
 }
 
 export class OpenAIProvider implements LLMProvider {
@@ -63,6 +155,10 @@ export class OpenAIProvider implements LLMProvider {
 
   private apiKey: string
   private baseUrl: string
+
+  async countInputTokens(request: ProviderRequest): Promise<number> {
+    return estimateInputTokens(request)
+  }
 
   constructor(config: OpenAIProviderConfig) {
     this.apiKey = config.apiKey
@@ -79,19 +175,36 @@ export class OpenAIProvider implements LLMProvider {
 
     // Build request body BEFORE try block so we can log it even on error
     // Note: Newer OpenAI models (gpt-5.x, o1, o3) use max_completion_tokens instead of max_tokens
+    const reasoning = supportsReasoningEffort(request.model)
     const body: Record<string, unknown> = {
       model: request.model,
-      messages: request.messages.map(m => ({
-        role: m.role,
-        content: this.transformContent(m.content),
-      })),
+      messages: toOpenAIMessages(request.messages, (c) => this.transformContent(c)),
       max_completion_tokens: request.max_tokens,
-      temperature: request.temperature,
+      // Reasoning models accept only their default sampling
+      temperature: reasoning ? undefined : request.temperature,
+    }
+
+    // Map the bot's effort setting; Anthropic's xhigh and max become OpenAI's high.
+    // Chat Completions refuses function tools together with reasoning on gpt-5.4 models
+    // ("use /v1/responses or set reasoning_effort to 'none'"), so tool requests reason none.
+    const hasTools = !!(request.tools && request.tools.length > 0)
+    if (reasoning && hasTools) {
+      body.reasoning_effort = 'none'
+    } else if (reasoning && request.effort) {
+      body.reasoning_effort = request.effort === 'low' || request.effort === 'medium' ? request.effort : 'high'
+    }
+
+    // Structured output: the reply must match the schema
+    if (request.outputSchema) {
+      body.response_format = {
+        type: 'json_schema',
+        json_schema: { name: 'reply', schema: request.outputSchema, strict: false },
+      }
     }
 
     // Add stop sequences if provided
     // Note: OpenAI API may limit to 4, but we let them handle that
-    if (request.stop_sequences && request.stop_sequences.length > 0) {
+    if (request.stop_sequences && request.stop_sequences.length > 0 && !reasoning) {
       body.stop = request.stop_sequences
     }
 
@@ -200,7 +313,7 @@ export class OpenAIProvider implements LLMProvider {
             toolUseCount,
           },
           {
-            inputTokens: data.usage?.prompt_tokens || 0,
+            inputTokens: (data.usage?.prompt_tokens || 0) - (data.usage?.prompt_tokens_details?.cached_tokens || 0),
             outputTokens: data.usage?.completion_tokens || 0,
           },
           data.model || request.model,
@@ -215,8 +328,9 @@ export class OpenAIProvider implements LLMProvider {
         content,
         stopReason: this.mapStopReason(choice?.finish_reason),
         usage: {
-          inputTokens: data.usage?.prompt_tokens || 0,
+          inputTokens: (data.usage?.prompt_tokens || 0) - (data.usage?.prompt_tokens_details?.cached_tokens || 0),
           outputTokens: data.usage?.completion_tokens || 0,
+          cacheReadTokens: data.usage?.prompt_tokens_details?.cached_tokens || 0,
         },
         model: data.model || request.model,
         raw: data,

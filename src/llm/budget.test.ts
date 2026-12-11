@@ -79,7 +79,7 @@ describe('persistent daily model budget', () => {
     await expect(budget.complete(p, { ...request, model: 'unknown' })).rejects.toThrow(
       'verified pricing'
     )
-    await expect(budget.complete({ ...p, name: 'openrouter' }, request)).rejects.toThrow(
+    await expect(budget.complete({ ...p, name: 'openrouter', countInputTokens: undefined }, request)).rejects.toThrow(
       'verified pricing'
     )
     expect(p.complete).toHaveBeenCalledTimes(1)
@@ -178,6 +178,18 @@ describe('Claude Opus 5.5 and its server-side fallback', () => {
     await new DailyBudget(file(), 2).complete(answeredBy('claude-opus-4-8'), opus)
     // 1000 x 5 + 100 x 25 micro-dollars
     expect((await new DailyBudget(file(), 2).status()).usedUsd).toBe(0.0075)
+  })
+  it('charges OpenAI gpt-5.4-mini, cached input at the cache-read rate', async () => {
+    const p = answeredBy('gpt-5.4-mini-2026-03-17')
+    p.complete = vi.fn().mockResolvedValue({
+      content: [],
+      stopReason: 'end_turn',
+      model: 'gpt-5.4-mini-2026-03-17',
+      usage: { inputTokens: 600, outputTokens: 100, cacheReadTokens: 400 }
+    })
+    await new DailyBudget(file(), 2).complete({ ...p, name: 'openai' }, { ...request, model: 'gpt-5.4-mini' })
+    // 600 x 0.75 + 100 x 4.5 + 400 x 0.075 micro-dollars
+    expect((await new DailyBudget(file(), 2).status()).usedUsd).toBe(0.00093)
   })
   it('keeps the requested model price when the answering model has none', async () => {
     await new DailyBudget(file(), 2).complete(answeredBy('claude-unpriced'), opus)
