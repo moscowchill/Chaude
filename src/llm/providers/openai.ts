@@ -68,6 +68,21 @@ export function supportsReasoningEffort(model: string): boolean {
   return !!match && Number(match[1]) >= 5
 }
 
+/** gpt-5.1 and later accept reasoning_effort "none"; gpt-5 and the o-series do not */
+export function supportsNoReasoning(model: string): boolean {
+  const match = /^gpt-(\d+)(?:\.(\d+))?/.exec(model.toLowerCase())
+  if (!match) return false
+  const major = Number(match[1])
+  const minor = Number(match[2] ?? 0)
+  return major > 5 || (major === 5 && minor >= 1)
+}
+
+/** Models that take response_format json_schema: gpt-4o, gpt-4.1, gpt-5 and later, the o-series */
+export function supportsStructuredOutputs(model: string): boolean {
+  const m = model.toLowerCase()
+  return supportsReasoningEffort(m) || m.startsWith('gpt-4o') || m.startsWith('gpt-4.1')
+}
+
 type OpenAIMessageOut = Record<string, unknown>
 
 /**
@@ -89,6 +104,9 @@ export function toOpenAIMessages(
     if (m.role === 'assistant') {
       const toolUses = blocks.filter((b) => b.type === 'tool_use')
       const textParts = blocks.filter((b) => b.type === 'text').map((b) => String(b.text ?? ''))
+      // An assistant turn with neither text nor tool calls (only thinking, say) is
+      // invalid in Chat Completions and carries nothing the model needs: skip it.
+      if (toolUses.length === 0 && textParts.join('') === '') continue
       const msg: OpenAIMessageOut = { role: 'assistant', content: textParts.join('') || null }
       if (toolUses.length > 0) {
         msg.tool_calls = toolUses.map((b) => ({
@@ -115,15 +133,26 @@ export function toOpenAIMessages(
       })
     }
     const rest = blocks.filter((b) => b.type !== 'tool_result')
-    if (rest.length > 0 || results.length === 0) {
+    if (rest.length > 0) {
       out.push({ role: m.role, content: transform(rest as unknown as ContentBlockInput[]) })
     }
   }
   return out
 }
 
-/** Rough tokens for an image, on the high side of OpenAI's tile pricing */
-const IMAGE_TOKEN_ESTIMATE = 2000
+/** Tokens allowed per image, above the cost of a high-detail image */
+const IMAGE_TOKEN_ESTIMATE = 6000
+
+/** ASCII text at 3 characters per token (an overestimate); any other character as a full token */
+function textTokens(text: string): number {
+  let ascii = 0
+  let other = 0
+  for (const ch of text) {
+    if (ch.charCodeAt(0) < 128) ascii++
+    else other++
+  }
+  return Math.ceil(ascii / 3) + other
+}
 
 /**
  * Conservative input-token estimate for the spending guard (OpenAI has no
@@ -131,21 +160,21 @@ const IMAGE_TOKEN_ESTIMATE = 2000
  * per token, which overestimates English; images at a fixed allowance.
  */
 export function estimateInputTokens(request: ProviderRequest): number {
-  let chars = 0
+  let tokens = 0
   let images = 0
   for (const m of request.messages) {
     if (typeof m.content === 'string') {
-      chars += m.content.length
+      tokens += textTokens(m.content)
       continue
     }
     for (const b of m.content as unknown as Array<Record<string, unknown>>) {
       if (b.type === 'image') images++
-      else chars += JSON.stringify(b).length
+      else tokens += textTokens(JSON.stringify(b))
     }
   }
-  if (request.tools) chars += JSON.stringify(request.tools).length
-  if (request.outputSchema) chars += JSON.stringify(request.outputSchema).length
-  return Math.ceil(chars / 3) + images * IMAGE_TOKEN_ESTIMATE + 16 * request.messages.length
+  if (request.tools) tokens += textTokens(JSON.stringify(request.tools))
+  if (request.outputSchema) tokens += textTokens(JSON.stringify(request.outputSchema))
+  return tokens + images * IMAGE_TOKEN_ESTIMATE + 16 * request.messages.length
 }
 
 export class OpenAIProvider implements LLMProvider {
@@ -155,6 +184,9 @@ export class OpenAIProvider implements LLMProvider {
 
   private apiKey: string
   private baseUrl: string
+  /** True only for api.openai.com, whose list prices the spending guard knows */
+  readonly listPriced: boolean
+  private readonly official: boolean
 
   async countInputTokens(request: ProviderRequest): Promise<number> {
     return estimateInputTokens(request)
@@ -166,6 +198,8 @@ export class OpenAIProvider implements LLMProvider {
       throw new Error('OpenAI provider requires baseUrl to be configured')
     }
     this.baseUrl = config.baseUrl
+    this.official = /^https:\/\/api\.openai\.com(\/|$)/.test(config.baseUrl)
+    this.listPriced = this.official
   }
 
   async complete(request: ProviderRequest): Promise<LLMCompletion> {
@@ -189,13 +223,14 @@ export class OpenAIProvider implements LLMProvider {
     // ("use /v1/responses or set reasoning_effort to 'none'"), so tool requests reason none.
     const hasTools = !!(request.tools && request.tools.length > 0)
     if (reasoning && hasTools) {
-      body.reasoning_effort = 'none'
+      // Older reasoning models take no "none"; they get their default
+      if (supportsNoReasoning(request.model)) body.reasoning_effort = 'none'
     } else if (reasoning && request.effort) {
       body.reasoning_effort = request.effort === 'low' || request.effort === 'medium' ? request.effort : 'high'
     }
 
     // Structured output: the reply must match the schema
-    if (request.outputSchema) {
+    if (request.outputSchema && this.official && supportsStructuredOutputs(request.model)) {
       body.response_format = {
         type: 'json_schema',
         json_schema: { name: 'reply', schema: request.outputSchema, strict: false },

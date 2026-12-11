@@ -31,6 +31,8 @@ export interface LLMProvider {
   readonly supportedModes: ('prefill' | 'chat')[]
   complete(request: ProviderRequest): Promise<LLMCompletion>
   countInputTokens?(request: ProviderRequest): Promise<number>
+  /** Calls a vendor's own endpoint, so its published list prices apply (Anthropic always does) */
+  listPriced?: boolean
   /** Whether the model accepts an assistant prefill, which prefill mode is built on */
   supportsPrefill?(model: string): boolean
 }

@@ -161,7 +161,8 @@ export class DailyBudget {
 
   async complete(provider: LLMProvider, request: ProviderRequest): Promise<LLMCompletion> {
     const price = Object.hasOwn(this.prices, request.model) ? this.prices[request.model] : undefined
-    if (!provider.countInputTokens || !price) {
+    const listPriced = provider.name === 'anthropic' || provider.listPriced === true
+    if (!listPriced || !provider.countInputTokens || !price) {
       throw new BudgetError('This model needs verified pricing and token counting before use.')
     }
     if (!Number.isSafeInteger(request.max_tokens) || request.max_tokens <= 0)

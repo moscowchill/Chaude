@@ -187,7 +187,10 @@ describe('Claude Opus 5.5 and its server-side fallback', () => {
       model: 'gpt-5.4-mini-2026-03-17',
       usage: { inputTokens: 600, outputTokens: 100, cacheReadTokens: 400 }
     })
-    await new DailyBudget(file(), 2).complete({ ...p, name: 'openai' }, { ...request, model: 'gpt-5.4-mini' })
+    await expect(
+      new DailyBudget(file(), 2).complete({ ...p, name: 'openai' }, { ...request, model: 'gpt-5.4-mini' })
+    ).rejects.toThrow('verified pricing')
+    await new DailyBudget(file(), 2).complete({ ...p, name: 'openai', listPriced: true }, { ...request, model: 'gpt-5.4-mini' })
     // 600 x 0.75 + 100 x 4.5 + 400 x 0.075 micro-dollars
     expect((await new DailyBudget(file(), 2).status()).usedUsd).toBe(0.00093)
   })

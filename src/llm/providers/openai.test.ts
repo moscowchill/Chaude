@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { OpenAIProvider, estimateInputTokens, supportsReasoningEffort, toOpenAIMessages } from './openai.js'
+import { OpenAIProvider, estimateInputTokens, supportsNoReasoning, supportsReasoningEffort, supportsStructuredOutputs, toOpenAIMessages } from './openai.js'
 import type { ProviderRequest } from '../middleware.js'
 
 function request(over: Partial<ProviderRequest> = {}): ProviderRequest {
@@ -90,7 +90,7 @@ describe('OpenAIProvider.complete', () => {
       }],
       usage: { prompt_tokens: 1000, completion_tokens: 50, prompt_tokens_details: { cached_tokens: 400 } },
     })
-    const provider = new OpenAIProvider({ apiKey: 'k', baseUrl: 'https://example.invalid/v1' })
+    const provider = new OpenAIProvider({ apiKey: 'k', baseUrl: 'https://api.openai.com/v1' })
     const schema = { type: 'object', properties: { ok: { type: 'boolean' } } }
     const completion = await provider.complete(request({ effort: 'max', outputSchema: schema, stop_sequences: ['\nUser:'] }))
     const body = calls[0]!
@@ -127,7 +127,64 @@ describe('estimateInputTokens', () => {
     const est = estimateInputTokens(request({
       messages: [{ role: 'user', content: [{ type: 'text', text }, { type: 'image', source: { type: 'base64', data: 'A'.repeat(100000), media_type: 'image/png' } }] }],
     }))
-    expect(est).toBeGreaterThan(400 + 2000)
-    expect(est).toBeLessThan(5000) // the base64 data itself is not counted as text
+    expect(est).toBeGreaterThan(400 + 6000)
+    expect(est).toBeLessThan(9000) // the base64 data itself is not counted as text
+  })
+})
+
+describe('model capabilities', () => {
+  it('knows which models take reasoning_effort none and json_schema', () => {
+    expect(supportsNoReasoning('gpt-5.4-mini')).toBe(true)
+    expect(supportsNoReasoning('gpt-5.1')).toBe(true)
+    expect(supportsNoReasoning('gpt-6-luna')).toBe(true)
+    expect(supportsNoReasoning('gpt-5-mini')).toBe(false)
+    expect(supportsNoReasoning('o4-mini')).toBe(false)
+    expect(supportsStructuredOutputs('gpt-4o-mini')).toBe(true)
+    expect(supportsStructuredOutputs('gpt-4.1')).toBe(true)
+    expect(supportsStructuredOutputs('gpt-4-turbo')).toBe(false)
+    expect(supportsStructuredOutputs('gpt-3.5-turbo')).toBe(false)
+  })
+})
+
+describe('review fixes', () => {
+  const tools = [{ name: 't', description: 'd', input_schema: { type: 'object' } }]
+  it('leaves reasoning_effort out for tool requests on models without "none"', async () => {
+    const calls = mockFetch({ model: 'o4-mini', choices: [{ finish_reason: 'stop', message: { content: 'ok' } }] })
+    await new OpenAIProvider({ apiKey: 'k', baseUrl: 'https://api.openai.com/v1' }).complete(request({ model: 'o4-mini', effort: 'medium', tools }))
+    expect(calls[0]!.reasoning_effort).toBeUndefined()
+  })
+  it('sends json_schema only to the official endpoint and models that take it', async () => {
+    const schema = { type: 'object' }
+    const reply = { model: 'm', choices: [{ finish_reason: 'stop', message: { content: '{}' } }] }
+    let calls = mockFetch(reply)
+    await new OpenAIProvider({ apiKey: 'k', baseUrl: 'https://api.openai.com/v1' }).complete(request({ model: 'gpt-4-turbo', outputSchema: schema }))
+    expect(calls[0]!.response_format).toBeUndefined()
+    calls = mockFetch(reply)
+    await new OpenAIProvider({ apiKey: 'k', baseUrl: 'https://llm.example.invalid/v1' }).complete(request({ outputSchema: schema }))
+    expect(calls[0]!.response_format).toBeUndefined()
+    calls = mockFetch(reply)
+    await new OpenAIProvider({ apiKey: 'k', baseUrl: 'https://api.openai.com/v1' }).complete(request({ outputSchema: schema }))
+    expect(calls[0]!.response_format).toBeDefined()
+  })
+  it('is list-priced only on api.openai.com', () => {
+    expect(new OpenAIProvider({ apiKey: 'k', baseUrl: 'https://api.openai.com/v1' }).listPriced).toBe(true)
+    expect(new OpenAIProvider({ apiKey: 'k', baseUrl: 'https://api.openai.com.evil.invalid/v1' }).listPriced).toBe(false)
+    expect(new OpenAIProvider({ apiKey: 'k', baseUrl: 'https://openrouter.ai/api/v1' }).listPriced).toBe(false)
+  })
+  it('skips empty assistant and user turns', () => {
+    const out = toOpenAIMessages(
+      [
+        { role: 'user', content: 'a' },
+        { role: 'assistant', content: [{ type: 'thinking', thinking: 'x' }] },
+        { role: 'user', content: [] },
+        { role: 'user', content: 'b' },
+      ],
+      (c) => c as unknown as Record<string, unknown>[]
+    )
+    expect(out).toEqual([{ role: 'user', content: 'a' }, { role: 'user', content: 'b' }])
+  })
+  it('counts non-ASCII text at a token per character', () => {
+    const est = estimateInputTokens(request({ messages: [{ role: 'user', content: '漢'.repeat(3000) }] }))
+    expect(est).toBeGreaterThanOrEqual(3000)
   })
 })
